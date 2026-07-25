@@ -20,7 +20,7 @@ export default async function HomePage() {
   const review = needsReviewCount();
 
   return (
-    <AppShell title={rep ? `Hey, ${rep.name}` : "VZ Bench"}>
+    <AppShell title={rep ? `Hey, ${rep.name}` : "Verizon Bench"}>
       <div className="grid gap-3">
         <Card
           href="/quote"

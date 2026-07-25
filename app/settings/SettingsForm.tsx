@@ -6,19 +6,10 @@ import type { PromoView } from "@/lib/promoView";
 import { money } from "@/lib/quote/math";
 import { useSettings } from "@/lib/settings";
 
-export interface StorageStatusProps {
-  kind: "ready" | "needs-secret-key" | "not-configured";
-  connected: boolean;
-  savedQuotes: number | null;
-  message: string;
-}
-
 export default function SettingsForm({
   needsReview,
-  storage,
 }: {
   needsReview: PromoView[];
-  storage: StorageStatusProps;
 }) {
   const { settings, update, toggleConfirmed } = useSettings();
 
@@ -166,55 +157,7 @@ export default function SettingsForm({
           ))}
         </div>
       </section>
-
-      <StorageStatus storage={storage} />
     </div>
-  );
-}
-
-/**
- * States what is actually true of this deployment. "Connect Supabase" as
- * standing advice is useless once someone has half-connected it — the useful
- * thing is naming the one variable that is missing.
- */
-function StorageStatus({ storage }: { storage: StorageStatusProps }) {
-  if (storage.connected) {
-    return (
-      <Callout tone="good" title="Saved quotes are on">
-        {storage.message}
-        {storage.savedQuotes !== null && (
-          <>
-            {" "}
-            {storage.savedQuotes} quote
-            {storage.savedQuotes === 1 ? "" : "s"} stored so far. Settings above
-            still live on this device only.
-          </>
-        )}
-      </Callout>
-    );
-  }
-
-  if (storage.kind === "needs-secret-key") {
-    return (
-      <Callout tone="warn" title="Supabase is half-configured">
-        {storage.message} Quotes stay on this device until then.
-      </Callout>
-    );
-  }
-
-  if (storage.kind === "ready") {
-    return (
-      <Callout tone="warn" title="Supabase is not answering">
-        {storage.message}
-      </Callout>
-    );
-  }
-
-  return (
-    <Callout title="Where this data lives">
-      {storage.message} Add SUPABASE_URL and SUPABASE_SECRET_KEY to sync quotes
-      between your phone and your laptop.
-    </Callout>
   );
 }
 

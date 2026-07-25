@@ -12,12 +12,37 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  title: "VZ Bench",
+  metadataBase: new URL(siteUrl),
+  title: "Verizon Bench",
   description: "Floor tool for Verizon reps — eligibility, quotes, and comp.",
   icons: {
     icon: "/verizon-logo.png",
     apple: "/verizon-logo.png",
+  },
+  openGraph: {
+    title: "Verizon Bench",
+    description: "Eligibility, quotes, and comp for the floor.",
+    siteName: "Verizon Bench",
+    type: "website",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1376,
+        height: 768,
+        alt: "Verizon Bench — eligibility, quotes, and comp for the floor",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Verizon Bench",
+    description: "Eligibility, quotes, and comp for the floor.",
+    images: ["/og-image.png"],
   },
 };
 

@@ -80,7 +80,7 @@ export default function PinPad() {
         <div className="mb-4 flex justify-center">
           <VerizonLogo size="lg" />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">VZ Bench</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Verizon Bench</h1>
         <p className="mt-1 text-sm text-muted">Enter your PIN</p>
       </div>
 

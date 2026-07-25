@@ -39,9 +39,10 @@ export default async function AppShell({
             <form action="/api/logout" method="post">
               <button
                 type="submit"
+                aria-label={`Log out (${rep.name})`}
                 className="rounded-lg px-2 py-2 text-sm text-muted transition-colors hover:text-foreground"
               >
-                {rep.name}
+                Log out
               </button>
             </form>
           )}
