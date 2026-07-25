@@ -1,21 +1,31 @@
-import { getDevice } from "@/data/devices";
+import { DEVICES, getDevice } from "@/data/devices";
 import { PROMOS } from "@/data/promos";
 import { planLabel, txnLabel } from "@/lib/engine/evaluate";
-import type { Channel, Promo } from "@/lib/engine/types";
+import { MYPLAN_TIERS } from "@/lib/engine/types";
+import type { Channel, Promo, PromoCategory } from "@/lib/engine/types";
 
-export type PromoGroup = "ending-soon" | "device" | "plan" | "rebate";
+/**
+ * Grouping follows the four buckets reps actually sort offers into on the
+ * floor, plus rebates for the account-level gift cards that are not device
+ * discounts. "Ending soon" used to be a group of its own; it is a badge and a
+ * filter now, because an offer that is both a trade and ending this week should
+ * appear under trades rather than vanish from them.
+ */
+export type PromoGroup = PromoCategory;
 
 export const GROUP_LABELS: Record<PromoGroup, string> = {
-  "ending-soon": "Ending soon",
-  device: "Device offers",
-  plan: "Plan offers",
+  trade: "Trade-in offers",
+  "new-line": "New line required",
+  "connected-device": "Connected devices",
+  standalone: "Standalone offers",
   rebate: "Rebates & gift cards",
 };
 
 export const GROUP_ORDER: PromoGroup[] = [
-  "ending-soon",
-  "device",
-  "plan",
+  "trade",
+  "new-line",
+  "connected-device",
+  "standalone",
   "rebate",
 ];
 
@@ -44,9 +54,7 @@ export interface PromoView {
 }
 
 export function toPromoView(promo: Promo, asOf: string): PromoView {
-  const deviceNames = (promo.requires.deviceIds ?? [])
-    .map((id) => getDevice(id)?.name)
-    .filter((name): name is string => Boolean(name));
+  const deviceNames = eligibleDeviceNames(promo);
 
   const expired = Boolean(
     promo.effectiveThrough && promo.effectiveThrough < asOf,
@@ -58,7 +66,7 @@ export function toPromoView(promo: Promo, asOf: string): PromoView {
     ost: promo.ost,
     indirectOst: promo.indirectOst,
     channels: promo.channels,
-    group: groupFor(promo, expired),
+    group: promo.category,
     endingSoon: promo.endingSoon,
     effectiveThrough: promo.effectiveThrough,
     expired,
@@ -84,11 +92,28 @@ export function toPromoView(promo: Promo, asOf: string): PromoView {
   return view;
 }
 
-function groupFor(promo: Promo, expired: boolean): PromoGroup {
-  if (promo.endingSoon && !expired) return "ending-soon";
-  if (promo.tags?.some((t) => t === "rebate" || t === "giftcard")) return "rebate";
-  if (promo.exclusivityGroup) return "device";
-  return "plan";
+/**
+ * Half the offers name their devices explicitly and half match on a tag. The
+ * rep needs the same answer either way — "which phones does this cover" is the
+ * question the card exists to answer.
+ */
+function eligibleDeviceNames(promo: Promo): string[] {
+  const req = promo.requires;
+
+  if (req.deviceIds?.length) {
+    return req.deviceIds
+      .map((id) => getDevice(id)?.name)
+      .filter((name): name is string => Boolean(name));
+  }
+
+  if (req.deviceTags?.length) {
+    const tags = new Set(req.deviceTags);
+    return DEVICES.filter((d) => d.tags.some((t) => tags.has(t))).map(
+      (d) => d.name,
+    );
+  }
+
+  return [];
 }
 
 function conditionsFor(promo: Promo): string[] {
@@ -96,12 +121,7 @@ function conditionsFor(promo: Promo): string[] {
   const out: string[] = [];
 
   out.push(`Transactions: ${req.txnTypes.map(txnLabel).join(", ")}`);
-
-  out.push(
-    req.planTiers.length === 3
-      ? "Any plan"
-      : `${req.planTiers.map(planLabel).join(" or ")} only`,
-  );
+  out.push(planCondition(promo));
 
   if (req.portIn) out.push("Port-in required");
   if (req.newAccountOnly) out.push("New accounts only");
@@ -121,6 +141,17 @@ function conditionsFor(promo: Promo): string[] {
   }
 
   return out;
+}
+
+/** "Any plan" has to mean the three myPlan tiers, since Simplicity is separate. */
+function planCondition(promo: Promo): string {
+  const tiers = new Set(promo.requires.planTiers);
+  const allMyPlan = MYPLAN_TIERS.every((t) => tiers.has(t));
+
+  if (allMyPlan) {
+    return tiers.has("simplicity") ? "Any plan, including Simplicity" : "Any myPlan tier";
+  }
+  return `${promo.requires.planTiers.map(planLabel).join(" or ")} only`;
 }
 
 export function allPromoViews(asOf: string): PromoView[] {

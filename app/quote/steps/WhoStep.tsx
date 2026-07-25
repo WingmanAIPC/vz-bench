@@ -1,6 +1,14 @@
 "use client";
 
-import { Choice, StepHeading, Stepper, TextField, Toggle } from "@/components/ui";
+import {
+  Choice,
+  SelectField,
+  StepHeading,
+  Stepper,
+  TextField,
+  Toggle,
+} from "@/components/ui";
+import { CARRIERS } from "@/config/pricing";
 import type { Channel, TxnType } from "@/lib/engine/types";
 import type { StepProps } from "@/lib/quote/stepProps";
 
@@ -70,13 +78,14 @@ export default function WhoStep({ state, dispatch }: StepProps) {
 
         {state.portIn && state.txnType !== "upgrade" && (
           <>
-            <TextField
+            <SelectField
               label="Current carrier"
               value={state.currentCarrier}
               onChange={(currentCarrier) =>
                 dispatch({ type: "set", patch: { currentCarrier } })
               }
-              placeholder="AT&T, T-Mobile, Mint…"
+              options={CARRIERS}
+              placeholder="Who are they leaving?"
             />
             <TextField
               label="What they pay now, per month"

@@ -1,0 +1,145 @@
+import { INITIAL_STATE, type QuoteDeviceState, type QuoteState } from "@/lib/quote/state";
+import type { QuoteSnapshot } from "./store";
+
+/**
+ * Rebuilds a QuoteState from untrusted JSON rather than casting it.
+ *
+ * This lands in a jsonb column and comes back out to be rendered, so anything
+ * unrecognised is dropped instead of stored. Casting would let a client write
+ * arbitrary objects into the column and have them replayed into the UI later.
+ */
+
+const CHANNELS = ["coreblue", "omni"] as const;
+const TXN_TYPES = ["new-account", "aal", "upgrade", "byod", "pre-to-post"] as const;
+const PLAN_TIERS = ["ultimate", "plus", "welcome", "simplicity"] as const;
+const PROTECTION_LEVELS = ["basic", "complete"] as const;
+const MEMBERSHIPS = ["none", "plus", "total"] as const;
+
+const MAX_DEVICES = 20;
+const MAX_LINES = 30;
+const MAX_STRING = 200;
+const MAX_LIST = 100;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function oneOf<T extends readonly string[]>(
+  value: unknown,
+  allowed: T,
+  fallback: T[number],
+): T[number] {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value)
+    ? (value as T[number])
+    : fallback;
+}
+
+function str(value: unknown, max = MAX_STRING): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, max) : undefined;
+}
+
+function num(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const n = num(value);
+  if (n === undefined) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry) => str(entry))
+    .filter((entry): entry is string => entry !== undefined)
+    .slice(0, MAX_LIST);
+}
+
+function parseDevice(value: unknown): QuoteDeviceState | null {
+  if (!isRecord(value)) return null;
+
+  const deviceId = str(value.deviceId, 80);
+  if (!deviceId) return null;
+
+  const retail = num(value.retail);
+  const tradeTier = value.tradeTier === 1 || value.tradeTier === 2 ? value.tradeTier : undefined;
+
+  return {
+    key: str(value.key, 80) ?? `${deviceId}-${Math.random().toString(36).slice(2)}`,
+    deviceId,
+    tradeDeviceId: str(value.tradeDeviceId, 80),
+    tradeTier,
+    tradeLabel: str(value.tradeLabel),
+    retail: retail !== undefined && retail >= 0 ? Math.min(retail, 100_000) : undefined,
+    protect: value.protect === true,
+  };
+}
+
+export function parseQuoteState(value: unknown): QuoteState | null {
+  if (!isRecord(value)) return null;
+
+  const devices = Array.isArray(value.devices)
+    ? value.devices
+        .map(parseDevice)
+        .filter((d): d is QuoteDeviceState => d !== null)
+        .slice(0, MAX_DEVICES)
+    : [];
+
+  const currentBill = num(value.currentBill);
+
+  return {
+    channel: oneOf(value.channel, CHANNELS, INITIAL_STATE.channel),
+    txnType: oneOf(value.txnType, TXN_TYPES, INITIAL_STATE.txnType),
+    lines: clampInt(value.lines, 1, MAX_LINES, INITIAL_STATE.lines),
+    portIn: value.portIn === true,
+    currentCarrier: str(value.currentCarrier, 60) ?? "",
+    currentBill:
+      currentBill !== undefined && currentBill >= 0
+        ? Math.min(currentBill, 100_000)
+        : undefined,
+    planTier: oneOf(value.planTier, PLAN_TIERS, INITIAL_STATE.planTier),
+    devices,
+    perks: stringList(value.perks),
+    protectionLevel: oneOf(
+      value.protectionLevel,
+      PROTECTION_LEVELS,
+      INITIAL_STATE.protectionLevel,
+    ),
+    membership: oneOf(value.membership, MEMBERSHIPS, INITIAL_STATE.membership),
+    simplicityDiscounts: stringList(value.simplicityDiscounts),
+    homeInternet: str(value.homeInternet, 60) ?? "",
+    checkedNotes: stringList(value.checkedNotes),
+  };
+}
+
+export function parseSnapshot(value: unknown): QuoteSnapshot | null {
+  if (!isRecord(value)) return null;
+
+  const money = (input: unknown): number => {
+    const n = num(input);
+    return n === undefined ? 0 : Math.round(n * 100) / 100;
+  };
+
+  return {
+    planLabel: str(value.planLabel, 60) ?? "Unknown plan",
+    lines: clampInt(value.lines, 1, MAX_LINES, 1),
+    monthlyTotal: money(value.monthlyTotal),
+    savingsMonthly: money(value.savingsMonthly),
+    savingsAnnual: money(value.savingsAnnual),
+    promoTotal: money(value.promoTotal),
+    firstBillLow: money(value.firstBillLow),
+    firstBillHigh: money(value.firstBillHigh),
+    deviceNames: stringList(value.deviceNames).slice(0, MAX_DEVICES),
+  };
+}
+
+/** ISO date, `YYYY-MM-DD`. Anything else falls back to today. */
+export function parseAsOf(value: unknown): string {
+  const raw = str(value, 10);
+  return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? raw
+    : new Date().toISOString().slice(0, 10);
+}

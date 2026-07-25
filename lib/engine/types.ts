@@ -1,6 +1,14 @@
 export type Channel = "coreblue" | "omni";
 
-export type PlanTier = "ultimate" | "plus" | "welcome";
+/**
+ * `simplicity` is a separate plan family, not a fourth myPlan tier. It is here
+ * because live offers gate on it, but no pricing for it has been supplied — see
+ * PLAN_PER_LINE, which deliberately has no row for it.
+ */
+export type PlanTier = "ultimate" | "plus" | "welcome" | "simplicity";
+
+/** The myPlan tiers, which are the ones we can actually price. */
+export const MYPLAN_TIERS = ["ultimate", "plus", "welcome"] as const;
 
 /**
  * Port-in is deliberately NOT a transaction type. The guide treats it as a flag
@@ -13,6 +21,28 @@ export type TxnType = "new-account" | "aal" | "upgrade" | "byod" | "pre-to-post"
 
 /** Tier 1 is the better trade tier. Tier 2 is "any other smartphone". */
 export type TradeTier = 1 | 2;
+
+/**
+ * The floor taxonomy. Reps sort every offer into one of four buckets, and the
+ * guide's exclusion language is written in those terms — "not stackable with
+ * trade offers or other standalone device offers".
+ *
+ * Category is deliberately NOT used to derive conflicts. Two promos in the same
+ * bucket usually clash, but the exceptions are real: the Switcher gift card is
+ * new-line and rides on top of a trade. Conflicts stay explicit via
+ * `exclusivityGroup` and `conflictsWithTags`; a test asserts that every
+ * device-discount promo carries an exclusivity group, so the rule is enforced
+ * once at build time instead of guessed at runtime.
+ *
+ * `rebate` is the app's own fifth bucket for account-level gift cards, which
+ * are not device discounts and do not belong in any of the four.
+ */
+export type PromoCategory =
+  | "trade"
+  | "new-line"
+  | "connected-device"
+  | "standalone"
+  | "rebate";
 
 export type PromoTag =
   | "trade"
@@ -41,6 +71,8 @@ export type DeviceTag =
   | "iphone-17-pro"
   | "ipad"
   | "apple-watch"
+  | "android-tablet"
+  | "android-watch"
   | "android"
   | "galaxy"
   | "galaxy-z-fold8"
@@ -152,6 +184,7 @@ export interface Promo {
   title: string;
   ost: string;
   indirectOst?: string;
+  category: PromoCategory;
   channels: Channel[];
   endingSoon: boolean;
   /** ISO date. Past dates keep the promo in the file but out of results. */

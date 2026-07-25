@@ -1,4 +1,23 @@
-import { FEES, PERKS, planPrice } from "@/config/pricing";
+import {
+  FEES,
+  HOME_INTERNET,
+  HOME_INTERNET_NOTE,
+  type HomeInternetPlan,
+  PERKS,
+  PLAN_LABELS,
+  SIMPLICITY_BASE_PER_LINE,
+  isPricedPlan,
+  planPrice,
+  simplicityPerLine,
+} from "@/config/pricing";
+import {
+  type DeviceProtection,
+  MEMBERSHIPS,
+  type ProtectionComparison,
+  TOTAL_MEMBERSHIP_CAVEAT,
+  compareProtection,
+  protectionFor as deviceProtection,
+} from "@/config/protection";
 import type { EngineResult } from "@/lib/engine/types";
 import type { QuoteState } from "./state";
 
@@ -6,14 +25,12 @@ import type { QuoteState } from "./state";
 export interface QuoteOverrides {
   activationPerLine: number;
   upgradeFee: number;
-  protectionPerDevice: number;
   confirmed: string[];
 }
 
 const FALLBACK_OVERRIDES: QuoteOverrides = {
   activationPerLine: FEES.activationPerLine.value,
   upgradeFee: FEES.upgradeFee.value,
-  protectionPerDevice: 0,
   confirmed: [],
 };
 
@@ -27,7 +44,18 @@ export interface QuoteMath {
   perksTotal: number;
   perksSavings: number;
 
+  /** Best Buy protection, whichever route the rep picked. */
+  protection: ProtectionComparison | null;
   protectionTotal: number;
+  membershipMonthly: number;
+
+  homeInternet: HomeInternetPlan | null;
+  homeInternetMonthly: number;
+  homeInternetSavings: number;
+
+  /** Simplicity only: what the per-line discounts are worth. */
+  simplicityPerLine: number;
+  simplicityDiscountMonthly: number;
 
   /** Sum of device retail prices the rep has entered. */
   deviceRetailTotal: number;
@@ -50,6 +78,15 @@ export interface QuoteMath {
   firstBillHigh: number;
 
   thirtySixMonthTotal: number;
+
+  /**
+   * What the customer is saving, said two ways. The monthly number is what
+   * closes in the store; the annual number is what they repeat to their spouse
+   * that evening, and it is roughly twelve times more persuasive.
+   */
+  savingsMonthly: number;
+  savingsAnnual: number;
+  savingsBreakdown: { label: string; monthly: number }[];
 
   /** Reasons this quote is not exact, shown as footnotes on the tape. */
   caveats: string[];
@@ -87,9 +124,45 @@ export function computeQuote(
   // A bill credit cannot pay you money; it stops at the device payment.
   const deviceNetMonthly = Math.max(0, deviceGrossMonthly - creditMonthly);
 
-  const protectionTotal = state.protectionCount * overrides.protectionPerDevice;
+  // No covered devices means no protection line at all. A membership bought to
+  // cover nothing is not a quote, it is a billing complaint.
+  const protection = protectionFor(state);
+  const membershipMonthly =
+    state.membership === "none" || !protection
+      ? 0
+      : MEMBERSHIPS[state.membership].annual / 12;
+  const protectionTotal =
+    state.membership === "total"
+      ? membershipMonthly
+      : (protection?.standaloneMonthly ?? 0);
 
-  const monthlyTotal = planTotal + perksTotal + deviceNetMonthly + protectionTotal;
+  const home = HOME_INTERNET.find((p) => p.id === state.homeInternet) ?? null;
+  const hasMobile = state.lines > 0;
+  const homeInternetMonthly = home
+    ? hasMobile
+      ? home.withMobile
+      : home.standalone
+    : 0;
+  const homeInternetSavings =
+    home && hasMobile ? home.standalone - home.withMobile : 0;
+
+  const perLineSimplicity = simplicityPerLine(state.simplicityDiscounts);
+  const simplicityDiscountMonthly =
+    state.planTier === "simplicity"
+      ? round((SIMPLICITY_BASE_PER_LINE - perLineSimplicity) * state.lines)
+      : 0;
+
+  // Simplicity prices per line flat, and the discounts come off that rather
+  // than off the myPlan table.
+  const effectivePlanTotal =
+    state.planTier === "simplicity" ? perLineSimplicity * state.lines : planTotal;
+
+  const monthlyTotal =
+    effectivePlanTotal +
+    perksTotal +
+    deviceNetMonthly +
+    protectionTotal +
+    homeInternetMonthly;
 
   const activationTotal =
     countNewLines(state) * overrides.activationPerLine +
@@ -104,13 +177,39 @@ export function computeQuote(
   const thirtySixMonthTotal =
     monthlyTotal * TERM_MONTHS + activationTotal - oneTimeCredits;
 
+  const savingsBreakdown = [
+    { label: "Device credits", monthly: round(creditMonthly) },
+    { label: "Perk value over retail", monthly: round(perksSavings) },
+    { label: "Simplicity discounts", monthly: simplicityDiscountMonthly },
+    { label: "Mobile + Home discount", monthly: round(homeInternetSavings) },
+    {
+      label: "Protection vs buying it separately",
+      monthly:
+        state.membership === "total" && protection
+          ? round(protection.standaloneMonthly - membershipMonthly)
+          : 0,
+    },
+  ].filter((line) => line.monthly > 0);
+
+  const savingsMonthly = round(
+    savingsBreakdown.reduce((sum, line) => sum + line.monthly, 0),
+  );
+
   return {
-    planPerLine: plan?.perLine ?? 0,
-    planTotal,
+    planPerLine:
+      state.planTier === "simplicity" ? perLineSimplicity : plan?.perLine ?? 0,
+    planTotal: round(effectivePlanTotal),
     planEstimated: plan?.estimated ?? false,
     perksTotal,
     perksSavings,
+    protection,
     protectionTotal: round(protectionTotal),
+    membershipMonthly: round(membershipMonthly),
+    homeInternet: home,
+    homeInternetMonthly,
+    homeInternetSavings: round(homeInternetSavings),
+    simplicityPerLine: perLineSimplicity,
+    simplicityDiscountMonthly,
     deviceRetailTotal,
     devicesMissingRetail,
     deviceGrossMonthly: round(deviceGrossMonthly),
@@ -123,6 +222,9 @@ export function computeQuote(
     firstBillLow: round(firstBillLow),
     firstBillHigh: round(firstBillHigh),
     thirtySixMonthTotal: round(thirtySixMonthTotal),
+    savingsMonthly,
+    savingsAnnual: round(savingsMonthly * 12),
+    savingsBreakdown,
     caveats: caveatsFor(
       state,
       engine,
@@ -131,6 +233,20 @@ export function computeQuote(
       overrides,
     ),
   };
+}
+
+/**
+ * Prices whichever devices the rep flagged for coverage, then compares the sum
+ * against two years of My Best Buy Total. Around two devices the membership
+ * starts winning, which is the moment worth pointing out.
+ */
+function protectionFor(state: QuoteState): ProtectionComparison | null {
+  const plans = state.devices
+    .filter((d) => d.protect)
+    .map((d) => deviceProtection(d.deviceId, d.retail, state.protectionLevel))
+    .filter((p): p is DeviceProtection => p !== null);
+
+  return plans.length ? compareProtection(plans) : null;
 }
 
 function countNewLines(state: QuoteState): number {
@@ -153,6 +269,12 @@ function caveatsFor(
 
   caveats.push("Prices are before taxes and surcharges.");
 
+  if (!isPricedPlan(state.planTier)) {
+    caveats.push(
+      `${PLAN_LABELS[state.planTier]} pricing has not been supplied, so the plan contributes $0 to every total here. Device credits are still correct.`,
+    );
+  }
+
   if (planEstimated) {
     caveats.push(
       `The guide only prices up to 5 lines. ${state.lines} lines holds the 5-line rate — confirm before quoting.`,
@@ -171,10 +293,18 @@ function caveatsFor(
     );
   }
 
-  if (state.protectionCount > 0 && overrides.protectionPerDevice <= 0) {
+  if (state.membership === "total" && state.devices.some((d) => d.protect)) {
+    caveats.push(TOTAL_MEMBERSHIP_CAVEAT);
+  }
+
+  if (state.devices.some((d) => d.protect && d.retail === undefined)) {
     caveats.push(
-      "Protection has no price set, so it contributes nothing to these totals. Set it in Settings.",
+      "A device flagged for protection has no price, so its Geek Squad band could not be worked out.",
     );
+  }
+
+  if (state.homeInternet) {
+    caveats.push(HOME_INTERNET_NOTE);
   }
 
   if (engine.pending.length) {

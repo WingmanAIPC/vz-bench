@@ -4,11 +4,19 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 
 const PUBLIC_PATHS = ["/login", "/api/auth"];
 
+/** The header downstream code trusts for rep identity. */
+const REP_HEADER = "x-vzb-rep";
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (PUBLIC_PATHS.some((path) => pathname.startsWith(path))) {
-    return NextResponse.next();
+    // Strip any client-supplied rep header on the way in. These routes skip
+    // verification, so leaving it intact would let a caller assert an identity
+    // to anything downstream that reads it.
+    const headers = new Headers(request.headers);
+    headers.delete(REP_HEADER);
+    return NextResponse.next({ request: { headers } });
   }
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -24,9 +32,10 @@ export async function proxy(request: NextRequest) {
   }
 
   // Downstream server components read the rep from here rather than
-  // re-verifying the cookie on every request.
+  // re-verifying the cookie on every request. `set` overwrites whatever the
+  // client sent, so this cannot be spoofed.
   const headers = new Headers(request.headers);
-  headers.set("x-vzb-rep", session.rep);
+  headers.set(REP_HEADER, session.rep);
   return NextResponse.next({ request: { headers } });
 }
 

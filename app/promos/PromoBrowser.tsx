@@ -14,6 +14,7 @@ export default function PromoBrowser({
   const [channel, setChannel] = useState<Channel>("omni");
   const [query, setQuery] = useState("");
   const [showExpired, setShowExpired] = useState(false);
+  const [endingOnly, setEndingOnly] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   const visible = useMemo(() => {
@@ -21,10 +22,15 @@ export default function PromoBrowser({
     return promos.filter((promo) => {
       if (!promo.channels.includes(channel)) return false;
       if (promo.expired && !showExpired) return false;
+      if (endingOnly && !promo.endingSoon) return false;
       if (needle && !promo.search.includes(needle)) return false;
       return true;
     });
-  }, [promos, channel, query, showExpired]);
+  }, [promos, channel, query, showExpired, endingOnly]);
+
+  const endingCount = promos.filter(
+    (p) => p.endingSoon && !p.expired && p.channels.includes(channel),
+  ).length;
 
   const grouped = useMemo(() => {
     const map = new Map<PromoGroup, PromoView[]>();
@@ -72,8 +78,23 @@ export default function PromoBrowser({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search device, OST, condition…"
-        className="mb-5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-base outline-none placeholder:text-muted focus:border-muted"
+        className="mb-3 w-full rounded-xl border border-border bg-surface px-4 py-3 text-base outline-none placeholder:text-muted focus:border-muted"
       />
+
+      {endingCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setEndingOnly((v) => !v)}
+          aria-pressed={endingOnly}
+          className={`mb-5 rounded-full border px-3 py-1.5 text-sm transition-colors ${
+            endingOnly
+              ? "border-warn bg-warn/15 text-warn"
+              : "border-border text-muted hover:text-foreground"
+          }`}
+        >
+          Ending soon · {endingCount}
+        </button>
+      )}
 
       {visible.length === 0 && (
         <p className="py-10 text-center text-sm text-muted">
@@ -151,6 +172,9 @@ function PromoCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold tracking-tight">{promo.title}</span>
+            {promo.endingSoon && !promo.expired && (
+              <Tag tone="warn">ending soon</Tag>
+            )}
             {promo.valuesPending && (
               <Tag tone="warn">amount not encoded</Tag>
             )}

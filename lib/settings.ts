@@ -14,7 +14,6 @@ const KEY = "vzb:settings";
 export interface Settings {
   activationPerLine: number;
   upgradeFee: number;
-  protectionPerDevice: number;
   withholdingRate: number;
   /** Which fields the rep has confirmed against a real source. */
   confirmed: string[];
@@ -23,7 +22,6 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   activationPerLine: FEES.activationPerLine.value,
   upgradeFee: FEES.upgradeFee.value,
-  protectionPerDevice: 0,
   withholdingRate: DEFAULT_WITHHOLDING_RATE,
   confirmed: [],
 };

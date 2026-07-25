@@ -6,6 +6,7 @@ const PLAN_LABEL: Record<string, string> = {
   ultimate: "Ultimate",
   plus: "Plus",
   welcome: "Welcome",
+  simplicity: "Simplicity",
 };
 
 const TXN_LABEL: Record<string, string> = {

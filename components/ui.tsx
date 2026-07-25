@@ -168,6 +168,40 @@ export function TextField({
   );
 }
 
+export function SelectField({
+  label,
+  value,
+  onChange,
+  options,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  options: readonly string[];
+  placeholder?: string;
+}) {
+  return (
+    <label className="block rounded-2xl border border-border bg-surface p-4">
+      <span className="mb-2 block text-sm text-muted">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`w-full bg-transparent text-lg outline-none ${
+          value ? "text-foreground" : "text-muted/60"
+        }`}
+      >
+        <option value="">{placeholder ?? "Select…"}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function Callout({
   tone = "muted",
   title,

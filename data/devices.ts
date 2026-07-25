@@ -4,9 +4,14 @@ import type { Device } from "@/lib/engine/types";
  * Buy devices only — what a customer walks out with. Trade-in eligibility is a
  * separate list (see data/tradeTiers.ts) because the two sets barely overlap.
  *
- * `retail` is intentionally absent. The promo guide does not carry pricing, and
- * a quote built on a guessed retail price is worse than one that asks. The
- * device step prompts for it and remembers the answer.
+ * `retail` is *derived*, not published. The promo guide carries no pricing, but
+ * its offer tables print both a discount and the resulting "as low as $X/mo",
+ * and 36 payments of that plus the discount is the retail price. Where two plan
+ * columns agreed on the same answer the number is solid; where only one column
+ * constrained it, the rep can still correct it in the device step.
+ *
+ * Prefilling matters more than it looks: a rep who has to type a price for
+ * every handset will stop using the tool by the third quote.
  */
 export const DEVICES: Device[] = [
   // iPhone — current
@@ -15,6 +20,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 17",
     brand: "apple",
     kind: "phone",
+    retail: 829.99,
     tags: ["iphone", "iphone-5g", "iphone-17"],
   },
   {
@@ -22,6 +28,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 17 Pro",
     brand: "apple",
     kind: "phone",
+    retail: 1099.99,
     tags: ["iphone", "iphone-5g", "iphone-17", "iphone-17-pro"],
   },
   {
@@ -29,6 +36,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 17 Pro Max",
     brand: "apple",
     kind: "phone",
+    retail: 1199.99,
     tags: ["iphone", "iphone-5g", "iphone-17", "iphone-17-pro"],
   },
   {
@@ -36,6 +44,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 17e",
     brand: "apple",
     kind: "phone",
+    retail: 599.99,
     tags: ["iphone", "iphone-5g", "iphone-17"],
   },
   {
@@ -43,6 +52,7 @@ export const DEVICES: Device[] = [
     name: "iPhone Air",
     brand: "apple",
     kind: "phone",
+    retail: 999.99,
     tags: ["iphone", "iphone-5g"],
   },
 
@@ -52,6 +62,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 16",
     brand: "apple",
     kind: "phone",
+    retail: 729.99,
     tags: ["iphone", "iphone-5g"],
   },
   {
@@ -59,6 +70,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 16 Plus",
     brand: "apple",
     kind: "phone",
+    retail: 829.99,
     tags: ["iphone", "iphone-5g"],
   },
   {
@@ -73,6 +85,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 15",
     brand: "apple",
     kind: "phone",
+    retail: 629.99,
     tags: ["iphone", "iphone-5g"],
   },
   {
@@ -80,6 +93,7 @@ export const DEVICES: Device[] = [
     name: "iPhone 15 Plus",
     brand: "apple",
     kind: "phone",
+    retail: 729.99,
     tags: ["iphone", "iphone-5g"],
   },
 
@@ -89,6 +103,7 @@ export const DEVICES: Device[] = [
     name: "Galaxy S26",
     brand: "samsung",
     kind: "phone",
+    retail: 899.99,
     tags: ["android", "galaxy"],
   },
   {
@@ -96,6 +111,7 @@ export const DEVICES: Device[] = [
     name: "Galaxy S26+",
     brand: "samsung",
     kind: "phone",
+    retail: 1099.99,
     tags: ["android", "galaxy"],
   },
   {
@@ -103,6 +119,7 @@ export const DEVICES: Device[] = [
     name: "Galaxy S26 Ultra",
     brand: "samsung",
     kind: "phone",
+    retail: 1299.99,
     tags: ["android", "galaxy"],
   },
   {
@@ -110,6 +127,7 @@ export const DEVICES: Device[] = [
     name: "Galaxy S25",
     brand: "samsung",
     kind: "phone",
+    retail: 799.99,
     tags: ["android", "galaxy"],
   },
   {
@@ -117,6 +135,7 @@ export const DEVICES: Device[] = [
     name: "Galaxy S25 Edge",
     brand: "samsung",
     kind: "phone",
+    retail: 1099.99,
     tags: ["android", "galaxy"],
   },
   {
@@ -152,6 +171,7 @@ export const DEVICES: Device[] = [
     name: "Galaxy Z Flip7",
     brand: "samsung",
     kind: "phone",
+    retail: 1099.99,
     tags: ["android", "galaxy"],
   },
   {
@@ -182,6 +202,7 @@ export const DEVICES: Device[] = [
     name: "Pixel 10",
     brand: "google",
     kind: "phone",
+    retail: 799.99,
     tags: ["android", "pixel"],
   },
   {
@@ -189,6 +210,7 @@ export const DEVICES: Device[] = [
     name: "Pixel 10 Pro",
     brand: "google",
     kind: "phone",
+    retail: 999.99,
     tags: ["android", "pixel"],
   },
   {
@@ -196,6 +218,7 @@ export const DEVICES: Device[] = [
     name: "Pixel 10 Pro XL",
     brand: "google",
     kind: "phone",
+    retail: 1199.99,
     tags: ["android", "pixel"],
   },
   {
@@ -203,6 +226,7 @@ export const DEVICES: Device[] = [
     name: "Pixel 10 Pro Fold",
     brand: "google",
     kind: "phone",
+    retail: 1799.99,
     tags: ["android", "pixel"],
   },
   {
@@ -212,6 +236,14 @@ export const DEVICES: Device[] = [
     kind: "phone",
     tags: ["android", "pixel"],
   },
+  {
+    id: "pixel-9a",
+    name: "Pixel 9a",
+    brand: "google",
+    kind: "phone",
+    retail: 499.99,
+    tags: ["android", "pixel"],
+  },
 
   // Motorola / other
   {
@@ -219,6 +251,7 @@ export const DEVICES: Device[] = [
     name: "Moto Razr (2026)",
     brand: "motorola",
     kind: "phone",
+    retail: 799.99,
     tags: ["android", "moto"],
   },
   {
@@ -233,6 +266,7 @@ export const DEVICES: Device[] = [
     name: "Moto Razr (FIFA Edition)",
     brand: "motorola",
     kind: "phone",
+    retail: 599.99,
     tags: ["android", "moto"],
   },
   {
@@ -240,6 +274,22 @@ export const DEVICES: Device[] = [
     name: "Moto Edge (2026)",
     brand: "motorola",
     kind: "phone",
+    tags: ["android", "moto"],
+  },
+  {
+    id: "moto-edge",
+    name: "Moto Edge",
+    brand: "motorola",
+    kind: "phone",
+    retail: 399.99,
+    tags: ["android", "moto"],
+  },
+  {
+    id: "moto-g-2026",
+    name: "Moto G (2026)",
+    brand: "motorola",
+    kind: "phone",
+    retail: 279.99,
     tags: ["android", "moto"],
   },
   {
@@ -322,12 +372,39 @@ export const DEVICES: Device[] = [
     tags: ["ipad"],
   },
 
+  // Samsung tablets — the BMSM and trade eligible list
+  {
+    id: "galaxy-tab-s10-fe",
+    name: "Galaxy Tab S10 FE",
+    brand: "samsung",
+    kind: "tablet",
+    retail: 649.99,
+    tags: ["android-tablet", "galaxy"],
+  },
+  {
+    id: "galaxy-tab-s10-plus",
+    name: "Galaxy Tab S10+",
+    brand: "samsung",
+    kind: "tablet",
+    retail: 1249.99,
+    tags: ["android-tablet", "galaxy"],
+  },
+  {
+    id: "galaxy-tab-a11-plus",
+    name: "Galaxy Tab A11+",
+    brand: "samsung",
+    kind: "tablet",
+    retail: 329.99,
+    tags: ["android-tablet", "galaxy"],
+  },
+
   // Apple Watch — the $120 BMSM eligible list
   {
     id: "watch-se2",
     name: "Apple Watch SE2",
     brand: "apple",
     kind: "watch",
+    retail: 249.99,
     tags: ["apple-watch"],
   },
   {
@@ -335,6 +412,7 @@ export const DEVICES: Device[] = [
     name: "Apple Watch SE3",
     brand: "apple",
     kind: "watch",
+    retail: 249.99,
     tags: ["apple-watch"],
   },
   {
@@ -342,6 +420,7 @@ export const DEVICES: Device[] = [
     name: "Apple Watch Series 10",
     brand: "apple",
     kind: "watch",
+    retail: 449.99,
     tags: ["apple-watch"],
   },
   {
@@ -349,6 +428,7 @@ export const DEVICES: Device[] = [
     name: "Apple Watch Series 11",
     brand: "apple",
     kind: "watch",
+    retail: 499.99,
     tags: ["apple-watch"],
   },
   {
@@ -356,7 +436,34 @@ export const DEVICES: Device[] = [
     name: "Apple Watch Ultra 3",
     brand: "apple",
     kind: "watch",
+    retail: 699.99,
     tags: ["apple-watch"],
+  },
+
+  // Galaxy Watch — the Samsung BMSM and trade eligible list
+  {
+    id: "galaxy-watch8",
+    name: "Galaxy Watch8",
+    brand: "samsung",
+    kind: "watch",
+    retail: 429.99,
+    tags: ["android-watch", "galaxy"],
+  },
+  {
+    id: "galaxy-watch8-classic",
+    name: "Galaxy Watch8 Classic",
+    brand: "samsung",
+    kind: "watch",
+    retail: 549.99,
+    tags: ["android-watch", "galaxy"],
+  },
+  {
+    id: "galaxy-watch8-ultra",
+    name: "Galaxy Watch8 Ultra",
+    brand: "samsung",
+    kind: "watch",
+    retail: 699.99,
+    tags: ["android-watch", "galaxy"],
   },
 ];
 
@@ -369,3 +476,7 @@ export function getDevice(id: string): Device | undefined {
 export function devicesByKind(kind: Device["kind"]): Device[] {
   return DEVICES.filter((d) => d.kind === kind);
 }
+
+export const IPAD_IDS = DEVICES.filter((d) => d.tags.includes("ipad")).map(
+  (d) => d.id,
+);

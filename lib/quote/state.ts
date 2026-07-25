@@ -1,3 +1,6 @@
+import { SIMPLICITY_EXCLUSIVE } from "@/config/pricing";
+import type { ProtectionLevel } from "@/config/protection";
+import { getDevice } from "@/data/devices";
 import type {
   Channel,
   PlanTier,
@@ -14,8 +17,10 @@ export interface QuoteDeviceState {
   /** Fallback for a phone not in the catalogue. Ignored when tradeDeviceId is set. */
   tradeTier?: TradeTier;
   tradeLabel?: string;
-  /** Full retail, entered by the rep. The guide carries no pricing. */
+  /** Full retail, prefilled from the catalogue and editable by the rep. */
   retail?: number;
+  /** Whether this device is getting a Best Buy protection plan. */
+  protect?: boolean;
 }
 
 export interface QuoteState {
@@ -28,7 +33,14 @@ export interface QuoteState {
   planTier: PlanTier;
   devices: QuoteDeviceState[];
   perks: string[];
-  protectionCount: number;
+  /** Basic or Complete — AppleCare+ Theft & Loss, or Geek Squad Complete. */
+  protectionLevel: ProtectionLevel;
+  /** Buying My Best Buy Total instead of per-device plans. */
+  membership: "none" | "plus" | "total";
+  /** Simplicity-only discounts, by id. */
+  simplicityDiscounts: string[];
+  /** Home internet tier id, or none. */
+  homeInternet: string;
   /** "promoId::index" for each hand-checked condition. */
   checkedNotes: string[];
 }
@@ -42,7 +54,10 @@ export const INITIAL_STATE: QuoteState = {
   planTier: "ultimate",
   devices: [],
   perks: [],
-  protectionCount: 0,
+  protectionLevel: "complete",
+  membership: "none",
+  simplicityDiscounts: [],
+  homeInternet: "",
   checkedNotes: [],
 };
 
@@ -52,6 +67,7 @@ export type QuoteAction =
   | { type: "removeDevice"; key: string }
   | { type: "patchDevice"; key: string; patch: Partial<QuoteDeviceState> }
   | { type: "togglePerk"; id: string }
+  | { type: "toggleSimplicityDiscount"; id: string }
   | { type: "toggleNote"; id: string }
   | { type: "reset" };
 
@@ -68,6 +84,10 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
           {
             key: `${action.deviceId}-${Date.now().toString(36)}`,
             deviceId: action.deviceId,
+            // Prefilled from the catalogue where we could derive it. The rep
+            // can overwrite it, and the result step says which ones are guesses.
+            retail: getDevice(action.deviceId)?.retail,
+            protect: true,
           },
         ],
       };
@@ -93,6 +113,31 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
           ? state.perks.filter((p) => p !== action.id)
           : [...state.perks, action.id],
       };
+
+    case "toggleSimplicityDiscount": {
+      const has = state.simplicityDiscounts.includes(action.id);
+      if (has) {
+        return {
+          ...state,
+          simplicityDiscounts: state.simplicityDiscounts.filter(
+            (d) => d !== action.id,
+          ),
+        };
+      }
+      // Switch & Save and Bring a Number are the same $15 and are mutually
+      // exclusive, so picking one clears the other rather than stacking to $30.
+      const clearing = SIMPLICITY_EXCLUSIVE.includes(
+        action.id as (typeof SIMPLICITY_EXCLUSIVE)[number],
+      )
+        ? state.simplicityDiscounts.filter(
+            (d) =>
+              !SIMPLICITY_EXCLUSIVE.includes(
+                d as (typeof SIMPLICITY_EXCLUSIVE)[number],
+              ),
+          )
+        : state.simplicityDiscounts;
+      return { ...state, simplicityDiscounts: [...clearing, action.id] };
+    }
 
     case "toggleNote":
       return {

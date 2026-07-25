@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { PROMOS } from "@/data/promos";
 import { TIER1_LISTS, resolveTradeTier } from "@/data/tradeTiers";
 import { runEngine } from "@/lib/engine";
-import type { QuoteContext, QuoteDevice } from "@/lib/engine/types";
+import type {
+  PromoCategory,
+  QuoteContext,
+  QuoteDevice,
+} from "@/lib/engine/types";
 
 /**
  * The six conflict cases from the build spec, treated as acceptance criteria.
@@ -329,5 +334,166 @@ describe("two handsets in one order", () => {
   it("pays the account-level gift card only once", () => {
     const cards = stackIds(result).filter((id) => id === "switcher-gc-270");
     expect(cards).toHaveLength(1);
+  });
+});
+
+/**
+ * The four-category taxonomy. Category is a label, not a rule — conflicts stay
+ * explicit — so the thing worth testing is that no promo can be added without
+ * declaring how it clashes.
+ */
+describe("promo taxonomy", () => {
+  it("sorts every promo into one of the four floor categories or rebates", () => {
+    const allowed = new Set<PromoCategory>([
+      "trade",
+      "new-line",
+      "connected-device",
+      "standalone",
+      "rebate",
+    ]);
+    for (const promo of PROMOS) {
+      expect(allowed.has(promo.category), promo.id).toBe(true);
+    }
+  });
+
+  it("makes every device discount declare a conflict rule", () => {
+    // Without this, a new offer silently stacks with a trade and the quote
+    // overstates by four figures. Rebates are exempt: they stack by design.
+    for (const promo of PROMOS) {
+      if (promo.category === "rebate") continue;
+      const declares =
+        Boolean(promo.exclusivityGroup) ||
+        Boolean(promo.conflictsWithTags?.length) ||
+        Boolean(promo.conflictsWith?.length);
+      expect(declares, `${promo.id} declares no conflict rule`).toBe(true);
+    }
+  });
+
+  it("keeps OSTs unique, or flags the collision in the notes", () => {
+    const byOst = new Map<string, string[]>();
+    for (const promo of PROMOS) {
+      byOst.set(promo.ost, [...(byOst.get(promo.ost) ?? []), promo.id]);
+    }
+    for (const [ost, ids] of byOst) {
+      if (ids.length === 1) continue;
+      for (const id of ids) {
+        const promo = PROMOS.find((p) => p.id === id)!;
+        const flagged = promo.requires.notes?.some((n) => n.includes(ost));
+        expect(flagged, `${id} shares OST ${ost} without saying so`).toBe(true);
+      }
+    }
+  });
+});
+
+describe("payouts transcribed from the portal", () => {
+  const creditFor = (context: QuoteContext, promoId: string) =>
+    runEngine(context)
+      .byDevice.flatMap((d) => d.bestStack)
+      .find((item) => item.promo.id === promoId)?.value.amountOff;
+
+  it("pays $1,000 on a 17 Pro on Ultimate and $830 on Plus", () => {
+    const on = (planTier: QuoteContext["planTier"]) =>
+      creditFor(
+        ctx({ planTier, devices: [phone("iphone-17-pro")] }),
+        "no-trade-iphone-0mo",
+      );
+    expect(on("ultimate")).toBe(1000);
+    expect(on("plus")).toBe(830);
+  });
+
+  it("drops the S25 Edge from $739.99 to $379.99 between Ultimate and Welcome", () => {
+    const on = (planTier: QuoteContext["planTier"]) =>
+      creditFor(
+        ctx({ planTier, devices: [phone("galaxy-s25-edge")] }),
+        "no-trade-samsung-0mo",
+      );
+    expect(on("ultimate")).toBe(739.99);
+    expect(on("welcome")).toBe(379.99);
+  });
+
+  it("pays a flat $1,000 on the Pixel 10 Pro on every tier", () => {
+    for (const planTier of ["ultimate", "plus", "welcome"] as const) {
+      expect(
+        creditFor(
+          ctx({ planTier, devices: [phone("pixel-10-pro")] }),
+          "flash-sale-google-0mo",
+        ),
+      ).toBe(1000);
+    }
+  });
+
+  it("pays more for a Watch8 Ultra than a Watch8 on Welcome", () => {
+    // Watch alone. Pair it with a handset and the S26's $900 no-trade credit
+    // correctly outbids the watch trade, which is a different test.
+    const on = (deviceId: string) =>
+      creditFor(
+        ctx({
+          planTier: "welcome",
+          devices: [{ ...attach(deviceId), trade: { tier: 2 } }],
+        }),
+        "trade-android-watch-450",
+      );
+    expect(on("galaxy-watch8")).toBe(250);
+    expect(on("galaxy-watch8-ultra")).toBe(350);
+  });
+
+  it("tells the rep not to take the watch trade when the attach pays more", () => {
+    // A customer walks in wanting to trade a watch. The trade pays $250 on
+    // Welcome; the Samsung attach pays $430 for the same watch and does not
+    // consume the trade. Taking the obvious offer costs $180.
+    const result = runEngine(
+      ctx({
+        planTier: "welcome",
+        devices: [
+          phone("galaxy-s26"),
+          { ...attach("galaxy-watch8"), trade: { tier: 2 } },
+        ],
+      }),
+    );
+    expect(stackIds(result)).toContain("no-trade-samsung-0mo");
+    expect(stackIds(result)).toContain("bmsm-samsung-attach-0mo");
+    expect(stackIds(result)).not.toContain("trade-android-watch-450");
+    expect(result.total).toBe(900 + 430);
+  });
+});
+
+describe("the Simplicity standalone offer", () => {
+  const fold = phone("galaxy-z-fold8");
+
+  it("is invisible to a myPlan customer", () => {
+    const result = runEngine(ctx({ planTier: "ultimate", devices: [fold] }));
+    expect(stackIds(result)).not.toContain("fold8-simplicity-460");
+  });
+
+  it("pays $460 on Simplicity", () => {
+    const result = runEngine(ctx({ planTier: "simplicity", devices: [fold] }));
+    expect(stackIds(result)).toContain("fold8-simplicity-460");
+    expect(result.total).toBe(460);
+  });
+});
+
+describe("one Samsung buy line covers both a tablet and a watch", () => {
+  // The guide is explicit: "a single smartphone can be the buy line for a watch
+  // and tablet". Per-device exclusivity groups would have forced a choice.
+  const result = runEngine(
+    ctx({
+      txnType: "aal",
+      devices: [
+        phone("galaxy-s26"),
+        attach("galaxy-tab-s10-fe"),
+        attach("galaxy-watch8"),
+      ],
+    }),
+  );
+
+  it("attaches the offer to both connected devices", () => {
+    const hits = stackIds(result).filter(
+      (id) => id === "bmsm-samsung-attach-0mo",
+    );
+    expect(hits).toHaveLength(2);
+  });
+
+  it("counts both credits", () => {
+    expect(result.total).toBeGreaterThanOrEqual(650 + 430);
   });
 });

@@ -1,4 +1,9 @@
-import type { EvalContext, Promo, PromoValue } from "@/lib/engine/types";
+import type {
+  EvalContext,
+  PlanTier,
+  Promo,
+  PromoValue,
+} from "@/lib/engine/types";
 
 const BIC36 = (amountOff: number): PromoValue => ({
   amountOff,
@@ -11,6 +16,10 @@ const BIC36 = (amountOff: number): PromoValue => ({
  * port and any upgrade, which is exactly !portIn — upgrades are never ports.
  */
 const isPort = (ctx: EvalContext) => ctx.portIn;
+
+/** Index into a [ultimate, plus, welcome] payout row. */
+const planIndex = (tier: PlanTier): number =>
+  tier === "ultimate" ? 0 : tier === "plus" ? 1 : 2;
 
 /**
  * Promos are never deleted. When one lapses, set `effectiveThrough` to a past
@@ -31,6 +40,7 @@ export const PROMOS: Promo[] = [
     title: "Tiered Trade: up to $830 off Apple",
     ost: "408364",
     indirectOst: "408366",
+    category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
@@ -76,6 +86,7 @@ export const PROMOS: Promo[] = [
     title: "Select iPhones as low as $0/mo (no trade)",
     ost: "409203",
     indirectOst: "409204",
+    category: "new-line",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     source: "7/23 guide p8 (CoreBlue) / p17 (Omni)",
@@ -92,8 +103,12 @@ export const PROMOS: Promo[] = [
         "iphone-17-pro",
         "iphone-17-pro-max",
       ],
-      notes: ["Discount applied via 36 month recurring BIC."],
+      notes: [
+        "Discount applied via 36 month recurring BIC.",
+        "Upgrades are not eligible.",
+      ],
     },
+    // Welcome is N/A on this offer, which the plan-tier gate already enforces.
     value: (ctx) => {
       const ult = ctx.planTier === "ultimate";
       switch (ctx.device.deviceId) {
@@ -114,6 +129,7 @@ export const PROMOS: Promo[] = [
     title: "Select 5G smartphones as low as $0/mo",
     ost: "408466",
     indirectOst: "408467",
+    category: "new-line",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     source: "7/23 guide p7 (CoreBlue) / p16 (Omni)",
@@ -175,6 +191,7 @@ export const PROMOS: Promo[] = [
     title: "Unlimited BYOD upgrade: smartphones as low as $0/mo",
     ost: "409259",
     indirectOst: "409260",
+    category: "standalone",
     channels: ["omni"],
     endingSoon: true,
     source: "7/23 guide p18 (Omni only — absent from the CoreBlue view)",
@@ -231,6 +248,121 @@ export const PROMOS: Promo[] = [
     },
   },
 
+  {
+    id: "no-trade-samsung-0mo",
+    title: "Select Samsung as low as $0/mo (no trade)",
+    ost: "409205",
+    category: "new-line",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-07-29",
+    source: "Portal photo, promo period 5/21-7/29",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: [
+        "galaxy-s26",
+        "galaxy-s26-plus",
+        "galaxy-s26-ultra",
+        "galaxy-s25-edge",
+        "galaxy-z-flip7",
+      ],
+      notes: [
+        "Requires a new line — upgrades are not eligible.",
+        "Discount applied via 36 month recurring BIC, showing within 2-3 billing cycles.",
+        "No trade-in required.",
+      ],
+    },
+    value: (ctx) => {
+      const table: Record<string, [number, number, number]> = {
+        // [ultimate, plus, welcome]
+        "galaxy-s26": [900, 900, 900],
+        "galaxy-s26-plus": [1100, 1100, 900],
+        "galaxy-s26-ultra": [1119.99, 1100, 900],
+        "galaxy-s25-edge": [739.99, 559.99, 379.99],
+        "galaxy-z-flip7": [739.99, 559.99, 379.99],
+      };
+      const row = table[ctx.device.deviceId];
+      if (!row) return null;
+      return BIC36(row[planIndex(ctx.planTier)]);
+    },
+  },
+
+  {
+    id: "flash-sale-google-0mo",
+    title: "Flash Sale: select Google models as low as $0/mo",
+    ost: "409190",
+    category: "new-line",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-07-29",
+    source: "Portal photo, promo period 5/28-7/29",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: [
+        "pixel-10",
+        "pixel-10-pro",
+        "pixel-10-pro-xl",
+        "pixel-10-pro-fold",
+      ],
+      notes: [
+        "Requires a new line — upgrades are not eligible.",
+        "Discount applied via 36 month recurring BIC, showing within 2-3 billing cycles.",
+        "No trade-in required.",
+      ],
+    },
+    // Same payout matrix as the Unlimited BYOD upgrade, which is a useful check:
+    // two independently transcribed sources agree to the cent.
+    value: (ctx) => {
+      const table: Record<string, [number, number, number]> = {
+        "pixel-10": [800, 619.99, 439.99],
+        "pixel-10-pro": [1000, 1000, 1000],
+        "pixel-10-pro-xl": [1019.99, 839.99, 659.99],
+        "pixel-10-pro-fold": [1079.99, 899.99, 719.99],
+      };
+      const row = table[ctx.device.deviceId];
+      if (!row) return null;
+      return BIC36(row[planIndex(ctx.planTier)]);
+    },
+  },
+
+  {
+    id: "fold8-simplicity-460",
+    title: "Standalone: up to $460 off Z Fold8 on Simplicity",
+    ost: "409969",
+    category: "standalone",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveThrough: "2026-08-19",
+    source: "Portal photo, promo period 7/22-8/19",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade"],
+      planTiers: ["simplicity"],
+      deviceTags: ["galaxy-z-fold8"],
+      notes: [
+        "Simplicity only. The app cannot price a Simplicity plan yet, so the credit is right but the monthly is not.",
+        "Device payment over 12, 24, 36 or 48 months, or retail pricing.",
+        "Upgrades need URC EA, TA, EC or UN.",
+        "Stacks with Better Deal Closer, Better Deal Discount, Bring a Number and Switch & Save — all Simplicity offers, none of which are loaded yet.",
+        "Applied as a pass-through credit rather than a 36 month BIC.",
+      ],
+    },
+    value: () => ({ amountOff: 460, termMonths: 0, kind: "bic" }),
+  },
+
   // Samsung and Android tiered trades. These do not appear in the Best Buy
   // filtered guide; they were photographed from the full portal and the payout
   // matrices were not legible. Eligibility is encoded, values are not.
@@ -238,6 +370,7 @@ export const PROMOS: Promo[] = [
     id: "tiered-trade-samsung-1100",
     title: "Tiered Trade: up to $1,100 off Samsung",
     ost: "409208",
+    category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
@@ -274,6 +407,7 @@ export const PROMOS: Promo[] = [
     id: "tiered-trade-android-1000",
     title: "Tiered Trade: up to $1,000 off Android",
     ost: "408433",
+    category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
@@ -310,6 +444,7 @@ export const PROMOS: Promo[] = [
     id: "tiered-trade-fold8-1100-upgrade",
     title: "Tiered Trade: up to $1,100 off Z Fold8 (upgrade)",
     ost: "409917",
+    category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: false,
     effectiveThrough: "2026-08-12",
@@ -338,6 +473,7 @@ export const PROMOS: Promo[] = [
     id: "fold8-1200-new-line",
     title: "Up to $1,200 off Z Fold8 with a new line",
     ost: "409915",
+    category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: false,
     effectiveThrough: "2026-08-12",
@@ -366,6 +502,7 @@ export const PROMOS: Promo[] = [
     title: "Tiered Trade: up to $1,100 off Z Flip8",
     ost: "410005",
     indirectOst: "410005",
+    category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: false,
     effectiveThrough: "2026-08-12",
@@ -398,6 +535,7 @@ export const PROMOS: Promo[] = [
     title: "BMSM: $320 off an iPad",
     ost: "409377",
     indirectOst: "409378",
+    category: "connected-device",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     source: "7/23 guide p9 (CoreBlue) / p19 (Omni)",
@@ -423,6 +561,7 @@ export const PROMOS: Promo[] = [
     title: "Up to $500 off an iPad with tablet trade",
     ost: "409182",
     indirectOst: "409183",
+    category: "connected-device",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     source: "7/23 guide p10 (CoreBlue) / p20 (Omni)",
@@ -438,9 +577,199 @@ export const PROMOS: Promo[] = [
         "Trade tablet may be cellular or Wi-Fi only.",
         "DPP, full retail, or DFO.",
         "Damaged trade is not eligible.",
+        "OST 409182 is also printed on the Android tablet trade — confirm which offer it belongs to before quoting either.",
       ],
     },
     value: (ctx) => BIC36(ctx.planTier === "welcome" ? 320 : 500),
+  },
+
+  {
+    id: "trade-android-tablet-650",
+    title: "Trade: up to $650 off an Android tablet",
+    ost: "409182",
+    category: "connected-device",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-07-29",
+    source: "Portal photo, promo period 7/1-7/29",
+    verified: false,
+    tags: ["trade"],
+    exclusivityGroup: "tablet",
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceTags: ["android-tablet"],
+      tradeRequired: true,
+      notes: [
+        "Tablet plan required, on a new connected line.",
+        "Certified Pre-Owned tablets, watches and iPads are not eligible.",
+        "One trade-in at promotional value per eligible device purchase.",
+        "Trade-in must be submitted within 60 days of the order completion date.",
+        "OST 409182 is also printed on the iPad tablet trade — confirm which offer it belongs to before quoting either.",
+      ],
+    },
+    value: (ctx) => {
+      const welcome = ctx.planTier === "welcome";
+      switch (ctx.device.deviceId) {
+        case "galaxy-tab-s10-fe":
+        case "galaxy-tab-s10-plus":
+          return BIC36(welcome ? 470 : 650);
+        case "galaxy-tab-a11-plus":
+          return BIC36(330);
+        default:
+          return null;
+      }
+    },
+  },
+
+  {
+    id: "trade-apple-watch-300",
+    title: "Trade: up to $300 off an Apple Watch",
+    ost: "409193",
+    category: "connected-device",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-07-29",
+    source: "Portal photo, promo period 5/28-7/29",
+    verified: true,
+    tags: ["trade"],
+    exclusivityGroup: "watch",
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceTags: ["apple-watch"],
+      tradeRequired: true,
+      notes: [
+        "Watch plan required, on a new connected line.",
+        "Trade watch must be in good working condition — the promo pays nothing otherwise.",
+        "Upgrades need URC EA, TA, EC or UN.",
+      ],
+    },
+    value: (ctx) => BIC36(ctx.planTier === "welcome" ? 200 : 300),
+  },
+
+  {
+    id: "trade-android-watch-450",
+    title: "Trade: up to $400 off an Android watch",
+    ost: "409396",
+    category: "connected-device",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-07-29",
+    source: "Portal photo, promo period 7/1-7/29",
+    verified: false,
+    tags: ["trade"],
+    exclusivityGroup: "watch",
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceTags: ["android-watch"],
+      tradeRequired: true,
+      notes: [
+        "Watch plan required, on a new connected line.",
+        "Trade watch must be in good working condition.",
+        "The guide still calls this 'up to $450', but that was the Pixel Watch 4 line and it was struck from the table on 7/22. The most any watch pays now is $400.",
+      ],
+    },
+    value: (ctx) => {
+      const welcome = ctx.planTier === "welcome";
+      switch (ctx.device.deviceId) {
+        case "galaxy-watch8":
+          return BIC36(welcome ? 250 : 399.99);
+        case "galaxy-watch8-classic":
+          return BIC36(welcome ? 250 : 400);
+        case "galaxy-watch8-ultra":
+          return BIC36(welcome ? 350 : 400);
+        default:
+          return null;
+      }
+    },
+  },
+
+  {
+    id: "bmsm-samsung-attach-0mo",
+    title: "BMSM: Samsung tablets & watches as low as $0/mo",
+    ost: "409919",
+    category: "connected-device",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveThrough: "2026-08-12",
+    source: "Portal photo, promo period 7/22-8/12",
+    verified: true,
+    tags: ["bmsm"],
+    // No exclusivityGroup: this single offer covers both a tablet and a watch,
+    // and the guide says one smartphone can be the buy line for both. The
+    // per-device groups would wrongly force a choice between them.
+    conflictsWithTags: ["trade"],
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome", "simplicity"],
+      deviceTags: ["android-tablet", "android-watch"],
+      basketDeviceTags: ["galaxy"],
+      notes: [
+        "Buy line must be a Samsung smartphone on DPP; CPO smartphones count.",
+        "Watch or tablet plan required, on a new connected line.",
+        "A single smartphone can be the buy line for one watch and one tablet.",
+        "Tablet and watch upgrades are not eligible, and CPO tablets/watches are not eligible.",
+      ],
+    },
+    value: (ctx) => {
+      switch (ctx.device.deviceId) {
+        case "galaxy-tab-s10-fe":
+        case "galaxy-tab-s10-plus":
+          return BIC36(650);
+        case "galaxy-tab-a11-plus":
+          return BIC36(330);
+        case "galaxy-watch8":
+        case "galaxy-watch8-classic":
+        case "galaxy-watch8-ultra":
+          return BIC36(430);
+        default:
+          return null;
+      }
+    },
+  },
+
+  {
+    id: "byod-attach-0mo",
+    title: "BMSM: BYOD and get a tablet or watch as low as $0/mo",
+    ost: "409333",
+    category: "connected-device",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveThrough: "2026-08-12",
+    source: "Portal photo, promo period 7/22-8/12",
+    verified: true,
+    tags: ["bmsm"],
+    conflictsWithTags: ["trade"],
+    requires: {
+      txnTypes: ["byod"],
+      planTiers: ["ultimate", "plus", "welcome", "simplicity"],
+      deviceTags: ["android-tablet", "android-watch"],
+      notes: [
+        "Customer brings their own 4G/5G smartphone; the tablet or watch goes on device payment.",
+        "No phone plan requirement, but the tablet or watch needs its own line.",
+        "One BYOD activation qualifies for one discounted watch and one discounted tablet.",
+        "The connected device must match the phone's family — an Android phone earns the Android tablet and watch discount.",
+        "Connected device must be activated within 30 days of the BYOD activation.",
+        "Stacks with the BYOD BIC and the Unlimited BYOD plan, neither of which is loaded yet.",
+      ],
+    },
+    value: (ctx) => {
+      switch (ctx.device.deviceId) {
+        case "galaxy-tab-s10-fe":
+        case "galaxy-tab-s10-plus":
+          return BIC36(650);
+        case "galaxy-tab-a11-plus":
+          return BIC36(330);
+        case "galaxy-watch8":
+        case "galaxy-watch8-classic":
+        case "galaxy-watch8-ultra":
+          return BIC36(430);
+        default:
+          return null;
+      }
+    },
   },
 
   {
@@ -448,6 +777,7 @@ export const PROMOS: Promo[] = [
     title: "BMSM: $120 off an Apple Watch",
     ost: "409732",
     indirectOst: "409733",
+    category: "connected-device",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     source: "7/23 guide p11 (CoreBlue) / p21 (Omni)",
@@ -478,6 +808,7 @@ export const PROMOS: Promo[] = [
     title: "$270 Switcher gift card (17 Pro / Pro Max)",
     ost: "408666",
     indirectOst: "408668",
+    category: "rebate",
     channels: ["coreblue", "omni"],
     endingSoon: true,
     source: "7/23 guide p12 (CoreBlue) / p22 (Omni)",
@@ -515,6 +846,7 @@ export const PROMOS: Promo[] = [
     title: "Pay Off Your Phone: up to $800 gift card",
     ost: "401257",
     indirectOst: "401258",
+    category: "rebate",
     channels: ["omni"],
     endingSoon: true,
     source: "7/23 guide p23 (Omni only — absent from the CoreBlue view)",

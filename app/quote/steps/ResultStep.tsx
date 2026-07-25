@@ -3,11 +3,13 @@
 import { useMemo, useState } from "react";
 import { StepHeading } from "@/components/ui";
 import { PERKS, PLAN_LABELS } from "@/config/pricing";
+import { MEMBERSHIPS } from "@/config/protection";
 import { getDevice } from "@/data/devices";
 import { getTradeDevice } from "@/data/tradeTiers";
 import { money } from "@/lib/quote/math";
 import type { QuoteDeviceState } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
+import SaveQuote from "../SaveQuote";
 
 /** Names the actual handset where we have it — "Tier 2" means nothing to a customer. */
 function tradeSuffix(entry: QuoteDeviceState): string {
@@ -19,7 +21,7 @@ function tradeSuffix(entry: QuoteDeviceState): string {
   return "";
 }
 
-export default function ResultStep({ state, engine, math }: StepProps) {
+export default function ResultStep({ state, engine, math, asOf }: StepProps) {
   const [copied, setCopied] = useState(false);
 
   const tape = useMemo(
@@ -79,14 +81,20 @@ export default function ResultStep({ state, engine, math }: StepProps) {
           </Row>
         )}
 
-        {state.protectionCount > 0 && (
-          <Row
-            label="Protection"
-            value={math.protectionTotal > 0 ? money(math.protectionTotal) : "—"}
-          >
-            {state.protectionCount} device
-            {state.protectionCount > 1 ? "s" : ""}
-            {math.protectionTotal > 0 ? "" : ", no price set"}
+        {math.protectionTotal > 0 && (
+          <Row label="Protection" value={money(math.protectionTotal)}>
+            {state.membership === "total"
+              ? `${MEMBERSHIPS.total.name}, ${money(MEMBERSHIPS.total.annual)}/yr, covering ${math.protection?.perDevice.length ?? 0} device${(math.protection?.perDevice.length ?? 0) > 1 ? "s" : ""}`
+              : (math.protection?.perDevice.map((p) => p.planName).join(", ") ??
+                "")}
+          </Row>
+        )}
+
+        {math.homeInternet && (
+          <Row label="Home internet" value={money(math.homeInternetMonthly)}>
+            {math.homeInternet.name} · {math.homeInternet.speeds}
+            {math.homeInternetSavings > 0 &&
+              ` · ${money(math.homeInternetSavings)} off for having mobile`}
           </Row>
         )}
 
@@ -107,6 +115,39 @@ export default function ResultStep({ state, engine, math }: StepProps) {
           </p>
         )}
       </div>
+
+      {math.savingsMonthly > 0 && (
+        <div className="rounded-2xl border border-good/30 bg-good/5 p-5">
+          <p className="text-xs font-medium uppercase tracking-wider text-good">
+            What they&rsquo;re saving
+          </p>
+          <div className="mt-3 flex items-end justify-between gap-4">
+            <div>
+              <p className="text-3xl font-semibold tabular-nums text-good">
+                {money(math.savingsMonthly)}
+              </p>
+              <p className="text-sm text-muted">a month</p>
+            </div>
+            <div className="text-right">
+              <p className="text-3xl font-semibold tabular-nums text-good">
+                {money(math.savingsAnnual)}
+              </p>
+              <p className="text-sm text-muted">a year</p>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-1.5 border-t border-good/20 pt-3">
+            {math.savingsBreakdown.map((line) => (
+              <div
+                key={line.label}
+                className="flex items-baseline justify-between gap-3 text-sm"
+              >
+                <span className="text-muted">{line.label}</span>
+                <span className="tabular-nums">{money(line.monthly)}/mo</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <Stat
@@ -168,6 +209,8 @@ export default function ResultStep({ state, engine, math }: StepProps) {
       >
         {copied ? "Copied" : "Copy as text"}
       </button>
+
+      <SaveQuote state={state} engine={engine} math={math} asOf={asOf} />
     </div>
   );
 }
@@ -243,10 +286,35 @@ function buildTape(
     lines.push(`Device payments: ${money(math.deviceNetMonthly)}/mo`);
   }
 
+  if (math.protectionTotal > 0) {
+    const label =
+      state.membership === "total"
+        ? MEMBERSHIPS.total.name
+        : (math.protection?.perDevice.map((p) => p.planName).join(", ") ??
+          "Protection");
+    lines.push(`Protection: ${money(math.protectionTotal)}/mo — ${label}`);
+  }
+
+  if (math.homeInternet) {
+    lines.push(
+      `Home internet: ${money(math.homeInternetMonthly)}/mo — ${math.homeInternet.name}`,
+    );
+  }
+
   lines.push("");
   lines.push(`Monthly: ${money(math.monthlyTotal)}`);
   lines.push(`First bill: ${money(math.firstBillLow)}–${money(math.firstBillHigh)}`);
   lines.push(`36-month total: ${money(math.thirtySixMonthTotal)}`);
+
+  if (math.savingsMonthly > 0) {
+    lines.push("");
+    lines.push(
+      `Saving ${money(math.savingsMonthly)} a month — ${money(math.savingsAnnual)} a year`,
+    );
+    for (const line of math.savingsBreakdown) {
+      lines.push(`  ${line.label}: ${money(line.monthly)}/mo`);
+    }
+  }
 
   const stack = engine.byDevice.flatMap((d) => d.bestStack);
   if (stack.length) {

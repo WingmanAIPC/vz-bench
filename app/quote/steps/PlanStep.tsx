@@ -14,7 +14,7 @@ import { money } from "@/lib/quote/math";
 import { toQuoteContext } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
 
-const TIERS: PlanTier[] = ["ultimate", "plus", "welcome"];
+const TIERS: PlanTier[] = ["ultimate", "plus", "welcome", "simplicity"];
 
 export default function PlanStep({ state, dispatch, asOf }: StepProps) {
   /**
@@ -24,7 +24,7 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
    * a wizard that hides that is quietly steering the rep wrong.
    */
   const creditByTier = useMemo(() => {
-    const out: Record<PlanTier, number> = { ultimate: 0, plus: 0, welcome: 0 };
+    const out = {} as Record<PlanTier, number>;
     for (const tier of TIERS) {
       out[tier] = runEngine(
         toQuoteContext({ ...state, planTier: tier }, asOf),
@@ -64,10 +64,16 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-semibold">{PLAN_LABELS[tier]}</span>
               <span className="text-right tabular-nums">
-                <span className="text-lg font-semibold">
-                  {money(price?.perLine ?? 0)}
-                </span>
-                <span className="text-sm text-muted">/line</span>
+                {price ? (
+                  <>
+                    <span className="text-lg font-semibold">
+                      {money(price.perLine)}
+                    </span>
+                    <span className="text-sm text-muted">/line</span>
+                  </>
+                ) : (
+                  <span className="text-sm text-warn">Not priced yet</span>
+                )}
               </span>
             </div>
             <div className="mt-1 flex items-baseline justify-between gap-3 text-sm text-muted">
@@ -84,14 +90,23 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
                 )}
               </span>
               <span className="tabular-nums">
-                {money(price?.total ?? 0)}/mo total
+                {price ? `${money(price.total)}/mo total` : "Plan price unknown"}
               </span>
             </div>
           </button>
         );
       })}
 
-      {state.lines >= MAX_PRICED_LINES && (
+      {state.planTier === "simplicity" && (
+        <Callout title="Simplicity prices differently">
+          Flat per line at any count, and the Switch & Save, Bring a Number and
+          Those Who Serve discounts come off in the add-ons step. It does not
+          qualify for in-market device offers, and handsets go on a Simplicity
+          Plus or Pro tier rather than a normal device payment.
+        </Callout>
+      )}
+
+      {state.lines >= MAX_PRICED_LINES && state.planTier !== "simplicity" && (
         <Callout tone="warn" title="Past the guide's table">
           The 7/23 guide only prices up to {MAX_PRICED_LINES} lines. Anything
           beyond holds the {MAX_PRICED_LINES}-line rate here — confirm the real
@@ -100,15 +115,71 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
       )}
 
       {nextLine !== null && state.lines < MAX_PRICED_LINES && (
-        <Callout
-          tone={state.lines === 4 ? "warn" : "muted"}
-          title={`Line ${state.lines + 1} costs ${money(nextLine)}`}
-        >
-          {state.lines === 4
-            ? "Four lines is the per-line floor. The fifth line costs more than any single line does at four, which is worth saying out loud before they add it."
-            : `Adding it takes the account from ${money(planPrice(state.planTier, state.lines)?.total ?? 0)} to ${money(planPrice(state.planTier, state.lines + 1)?.total ?? 0)} a month.`}
-        </Callout>
+        <NextLineBanner
+          lineNumber={state.lines + 1}
+          cost={nextLine}
+          from={planPrice(state.planTier, state.lines)?.total ?? 0}
+          to={planPrice(state.planTier, state.lines + 1)?.total ?? 0}
+          isFifth={state.lines === 4}
+          onAdd={() =>
+            dispatch({ type: "set", patch: { lines: state.lines + 1 } })
+          }
+        />
       )}
+    </div>
+  );
+}
+
+/**
+ * The single most persuasive number on this screen. Adding a third line to a
+ * two-line Ultimate account is $40, not $63 — the per-line rate drops for every
+ * existing line at the same time. Phrasing it as what the line *would only be*
+ * is the difference between a rep mentioning it and a customer buying it.
+ */
+function NextLineBanner({
+  lineNumber,
+  cost,
+  from,
+  to,
+  isFifth,
+  onAdd,
+}: {
+  lineNumber: number;
+  cost: number;
+  from: number;
+  to: number;
+  isFifth: boolean;
+  onAdd: () => void;
+}) {
+  return (
+    <div
+      className={`rounded-2xl border p-4 ${
+        isFifth ? "border-warn/40 bg-warn/10" : "border-good/40 bg-good/10"
+      }`}
+    >
+      <p className="text-xs font-medium uppercase tracking-wider text-muted">
+        {isFifth ? "Worth saying out loud" : "Worth offering"}
+      </p>
+      <p className="mt-1.5 text-lg font-semibold leading-snug">
+        Line {lineNumber} would only be{" "}
+        <span className={isFifth ? "text-warn" : "text-good"}>
+          {money(cost)} a month
+        </span>
+      </p>
+      <p className="mt-1 text-sm leading-relaxed text-muted">
+        {isFifth
+          ? `Four lines is the per-line floor, so the fifth costs more than any single line does at four. It takes the account from ${money(from)} to ${money(to)}.`
+          : `Takes the account from ${money(from)} to ${money(to)}, because the per-line rate drops for every line they already have.`}
+      </p>
+      <button
+        type="button"
+        onClick={onAdd}
+        className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 ${
+          isFifth ? "bg-warn/20 text-warn" : "bg-good/20 text-good"
+        }`}
+      >
+        Add line {lineNumber}
+      </button>
     </div>
   );
 }
