@@ -15,6 +15,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "VZ Bench",
   description: "Floor tool for Verizon reps — eligibility, quotes, and comp.",
+  icons: {
+    icon: "/verizon-logo.png",
+    apple: "/verizon-logo.png",
+  },
 };
 
 export const viewport: Viewport = {

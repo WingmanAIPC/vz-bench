@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import VerizonLogo from "@/components/VerizonLogo";
 
 
 const PIN_LENGTH = 4;
@@ -76,7 +77,9 @@ export default function PinPad() {
   return (
     <div className="w-full max-w-xs">
       <div className="mb-10 text-center">
-        <div className="mx-auto mb-4 h-10 w-10 rounded-lg bg-accent" aria-hidden />
+        <div className="mb-4 flex justify-center">
+          <VerizonLogo size="lg" />
+        </div>
         <h1 className="text-2xl font-semibold tracking-tight">VZ Bench</h1>
         <p className="mt-1 text-sm text-muted">Enter your PIN</p>
       </div>

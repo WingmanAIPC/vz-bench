@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { currentRep } from "@/lib/auth/server";
+import VerizonLogo from "@/components/VerizonLogo";
 
 export default async function AppShell({
   title,
@@ -26,7 +27,9 @@ export default async function AppShell({
               ← {back.label}
             </Link>
           ) : (
-            <span className="h-6 w-6 rounded bg-accent" aria-hidden />
+            <Link href="/" aria-label="Home" className="shrink-0">
+              <VerizonLogo />
+            </Link>
           )}
           <h1 className="flex-1 truncate text-base font-semibold tracking-tight">
             {title}
