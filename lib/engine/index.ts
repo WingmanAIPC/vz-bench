@@ -1,5 +1,5 @@
 import { PROMOS } from "@/data/promos";
-import { evaluatePromo, planLabel } from "./evaluate";
+import { evaluatePromo, planLabel, tradeTierFor } from "./evaluate";
 import { bestStack, conflictBetweenItems } from "./stack";
 import type {
   BlockReason,
@@ -55,7 +55,7 @@ export function runEngine(
         deviceKey: device.key,
         value: promo.valuesPending
           ? PENDING_VALUE
-          : (promo.value(evalCtx) as PromoValue),
+          : (promo.value(evalCtx, tradeTierFor(promo, evalCtx)) as PromoValue),
       });
     }
   }
@@ -149,7 +149,7 @@ function findNearMisses(
 
     const value = entry.promo.valuesPending
       ? PENDING_VALUE
-      : entry.promo.value(relaxed);
+      : entry.promo.value(relaxed, tradeTierFor(entry.promo, relaxed));
     if (!value) continue;
     if (!entry.promo.valuesPending && value.amountOff <= 0) continue;
 
@@ -196,7 +196,8 @@ function relax(
         if (evaluatePromo(promo, candidate).length) continue;
         const amount = promo.valuesPending
           ? 0
-          : (promo.value(candidate)?.amountOff ?? -1);
+          : (promo.value(candidate, tradeTierFor(promo, candidate))?.amountOff ??
+            -1);
         if (amount > bestAmount) {
           bestAmount = amount;
           best = candidate;
@@ -215,10 +216,15 @@ function relax(
   }
 }
 
+/**
+ * Forces a hypothetical tier. `deviceId` is dropped rather than kept, because
+ * the question being answered is "what if they had a Tier 1 trade" — leaving
+ * the real handset on would just re-resolve to the tier we are trying to escape.
+ */
 function withTrade(ctx: EvalContext, tier: TradeTier): EvalContext {
   const device: QuoteDevice = {
     ...ctx.device,
-    trade: { ...ctx.device.trade, tier },
+    trade: { label: ctx.device.trade?.label, tier },
   };
   return {
     ...ctx,

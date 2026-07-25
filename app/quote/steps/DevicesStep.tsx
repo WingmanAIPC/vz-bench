@@ -3,8 +3,14 @@
 import { useMemo, useState } from "react";
 import { Callout, StepHeading } from "@/components/ui";
 import { DEVICES, getDevice } from "@/data/devices";
-import type { DeviceKind, TradeTier } from "@/lib/engine/types";
+import {
+  TRADE_DEVICES,
+  getTradeDevice,
+  tradeTierSummary,
+} from "@/data/tradeTiers";
+import type { DeviceKind } from "@/lib/engine/types";
 import { money } from "@/lib/quote/math";
+import type { QuoteDeviceState } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
 
 const KIND_LABELS: Record<DeviceKind, string> = {
@@ -67,39 +73,7 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
               </button>
             </div>
 
-            <div className="mt-3">
-              <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
-                Trade-in
-              </p>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
-                {([undefined, 1, 2] as (TradeTier | undefined)[]).map((tier) => (
-                  <button
-                    key={String(tier)}
-                    type="button"
-                    onClick={() =>
-                      dispatch({
-                        type: "patchDevice",
-                        key: entry.key,
-                        patch: { tradeTier: tier },
-                      })
-                    }
-                    className={`rounded-lg py-2 text-sm font-medium transition-colors ${
-                      entry.tradeTier === tier
-                        ? "bg-background text-foreground"
-                        : "text-muted hover:text-foreground"
-                    }`}
-                  >
-                    {tier === undefined ? "None" : `Tier ${tier}`}
-                  </button>
-                ))}
-              </div>
-              {entry.tradeTier === 2 && (
-                <p className="mt-1.5 text-xs text-muted">
-                  Tier 2 is any smartphone not on the Tier 1 list. It typically
-                  pays half.
-                </p>
-              )}
-            </div>
+            <TradeInPicker entry={entry} dispatch={dispatch} />
 
             <label className="mt-3 block">
               <span className="mb-1.5 block text-xs uppercase tracking-wider text-muted">
@@ -203,11 +177,161 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
         </div>
       )}
 
-      {state.devices.some((d) => d.tradeTier) && (
-        <Callout title="Tier 1 is roughly the last four generations">
-          The full Tier 1 list lives in the OST and differs slightly between the
-          Apple, Samsung, and Android offers. Anything not on it is Tier 2.
+      {state.devices.some((d) => d.tradeTier && !d.tradeDeviceId) && (
+        <Callout title="Tier set by hand">
+          Pick the actual handset instead where you can. The three tiered-trade
+          offers keep slightly different Tier 1 lists, so a fixed tier can be
+          right on one offer and wrong on the next.
         </Callout>
+      )}
+    </div>
+  );
+}
+
+function TradeInPicker({
+  entry,
+  dispatch,
+}: {
+  entry: QuoteDeviceState;
+  dispatch: StepProps["dispatch"];
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const traded = entry.tradeDeviceId
+    ? getTradeDevice(entry.tradeDeviceId)
+    : undefined;
+
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return TRADE_DEVICES;
+    return TRADE_DEVICES.filter((d) => d.name.toLowerCase().includes(needle));
+  }, [query]);
+
+  const summary = entry.tradeDeviceId
+    ? tradeTierSummary(entry.tradeDeviceId)
+    : null;
+
+  function set(patch: Partial<QuoteDeviceState>) {
+    dispatch({ type: "patchDevice", key: entry.key, patch });
+  }
+
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+        Trade-in
+      </p>
+
+      {traded ? (
+        <div className="rounded-xl border border-border bg-surface-2 p-3">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-medium">{traded.name}</p>
+            <button
+              type="button"
+              onClick={() =>
+                set({ tradeDeviceId: undefined, tradeTier: undefined })
+              }
+              className="shrink-0 rounded-lg px-2 py-0.5 text-sm text-muted transition-colors hover:text-accent"
+            >
+              Clear
+            </button>
+          </div>
+          {summary && (
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              {summary.tier1.length > 0 && (
+                <>
+                  <span className="font-medium text-foreground">Tier 1</span> on
+                  the {summary.tier1.join(" and ")} offer
+                  {summary.tier1.length > 1 ? "s" : ""}.{" "}
+                </>
+              )}
+              {summary.tier2.length > 0 && (
+                <>
+                  Tier 2 on the {summary.tier2.join(" and ")} offer
+                  {summary.tier2.length > 1 ? "s" : ""}.
+                </>
+              )}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
+          <button
+            type="button"
+            onClick={() => {
+              set({ tradeTier: undefined, tradeDeviceId: undefined });
+              setOpen(false);
+            }}
+            className={`rounded-lg py-2 text-sm font-medium transition-colors ${
+              !entry.tradeTier
+                ? "bg-background text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            None
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="rounded-lg py-2 text-sm font-medium text-muted transition-colors hover:text-foreground"
+          >
+            Pick phone
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              set({ tradeTier: 2, tradeDeviceId: undefined });
+              setOpen(false);
+            }}
+            className={`rounded-lg py-2 text-sm font-medium transition-colors ${
+              entry.tradeTier === 2
+                ? "bg-background text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            Other
+          </button>
+        </div>
+      )}
+
+      {open && !traded && (
+        <div className="mt-2 rounded-xl border border-border bg-surface-2 p-2">
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="What are they trading in?"
+            className="mb-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted/60"
+          />
+          <div className="max-h-64 overflow-y-auto">
+            {matches.map((device) => (
+              <button
+                key={device.id}
+                type="button"
+                onClick={() => {
+                  set({ tradeDeviceId: device.id, tradeTier: undefined });
+                  setQuery("");
+                  setOpen(false);
+                }}
+                className="block w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-background"
+              >
+                {device.name}
+              </button>
+            ))}
+            {matches.length === 0 && (
+              <p className="py-4 text-center text-sm text-muted">
+                Not listed — use “Other”, which the guide treats as Tier 2.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {entry.tradeTier === 2 && !traded && (
+        <p className="mt-1.5 text-xs text-muted">
+          Any smartphone not on a Tier 1 list. It typically pays about half.
+        </p>
       )}
     </div>
   );

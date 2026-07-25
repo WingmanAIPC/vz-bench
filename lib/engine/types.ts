@@ -25,7 +25,14 @@ export type PromoTag =
 
 export type DeviceKind = "phone" | "tablet" | "watch" | "hotspot" | "other";
 
-export type Brand = "apple" | "samsung" | "google" | "motorola" | "orbic" | "other";
+export type Brand =
+  | "apple"
+  | "samsung"
+  | "google"
+  | "motorola"
+  | "microsoft"
+  | "orbic"
+  | "other";
 
 export type DeviceTag =
   | "iphone"
@@ -52,7 +59,18 @@ export interface Device {
 }
 
 export interface TradeIn {
-  tier: TradeTier;
+  /**
+   * What they're handing over, from data/tradeTiers.ts. Preferred over `tier`,
+   * because tier is a property of the (phone, offer) pair rather than of the
+   * phone: a Galaxy S21 is Tier 1 on the $830 iPhone offer and Tier 2 on the
+   * $1100 Samsung offer.
+   */
+  deviceId?: string;
+  /**
+   * Manual override for a phone not in the catalogue. Ignored when `deviceId`
+   * is set. A rep holding an unlisted Android can still quote it as Tier 2.
+   */
+  tier?: TradeTier;
   /** Free-text label of what they're trading, for the quote tape only. */
   label?: string;
 }
@@ -109,6 +127,11 @@ export interface PromoRequires {
   tradeRequired?: boolean;
   /** Best tier accepted. `1` means Tier 1 only; `2` accepts Tier 1 or Tier 2. */
   tradeTier?: TradeTier;
+  /**
+   * Key into TIER1_LISTS. Which trade-ins this offer calls Tier 1 — the lists
+   * differ per offer, so this cannot live on the device.
+   */
+  tier1List?: string;
   portIn?: boolean;
   newAccountOnly?: boolean;
   /**
@@ -146,8 +169,14 @@ export interface Promo {
 
   requires: PromoRequires;
 
-  /** Returns null when the promo does not pay anything in this context. */
-  value: (ctx: EvalContext) => PromoValue | null;
+  /**
+   * Returns null when the promo does not pay anything in this context.
+   *
+   * `tradeTier` arrives resolved against *this* promo's Tier 1 list rather than
+   * being read off the trade-in, because the same handset can be Tier 1 here
+   * and Tier 2 on the next offer in the same basket.
+   */
+  value: (ctx: EvalContext, tradeTier: TradeTier | null) => PromoValue | null;
 
   /** Affirms a pair stacks. Suppresses tag/group conflicts, loses to conflictsWith. */
   stacksWith?: string[];

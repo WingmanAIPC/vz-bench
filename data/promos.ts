@@ -51,14 +51,13 @@ export const PROMOS: Promo[] = [
       ],
       tradeRequired: true,
       tradeTier: 2,
+      tier1List: "tiered-830-iphone",
       notes: [
         "Trade device must be active on the account for the 60 consecutive days prior to trade-in (upgrades).",
         "Trade must be processed via vzw.com/trade-in.",
-        "Review the OST for the full Tier 1 eligible trade-device list.",
       ],
     },
-    value: (ctx) => {
-      const tier = ctx.device.trade?.tier;
+    value: (ctx, tier) => {
       if (!tier) return null;
       const port = isPort(ctx);
       const welcome = ctx.planTier === "welcome";
@@ -260,6 +259,7 @@ export const PROMOS: Promo[] = [
       ],
       tradeRequired: true,
       tradeTier: 2,
+      tier1List: "tiered-1100-samsung",
       notes: [
         "Guaranteed Trade-In: any iPhone, Samsung, Google or Motorola smartphone including legacy models, or any other eligible Android device — damaged trade-in accepted.",
         "Device must be active on the customer's account for 60 days prior to trade-in.",
@@ -296,6 +296,7 @@ export const PROMOS: Promo[] = [
       ],
       tradeRequired: true,
       tradeTier: 2,
+      tier1List: "tiered-1000-android",
       notes: [
         "Not stackable with any standalone smartphone offers.",
         "Device must be active on the customer's account for 60 days prior to trade-in.",
@@ -497,6 +498,9 @@ export const PROMOS: Promo[] = [
       portIn: true,
       tradeRequired: true,
       tradeTier: 1,
+      // Shares the $830 trade's Tier 1 list: the two are designed to ride
+      // together, so a phone that is Tier 1 there must be Tier 1 here.
+      tier1List: "tiered-830-iphone",
       notes: [
         "Gift card is applied manually — it will not appear in the order automatically.",
         "iPhone 17 and iPhone Air are excluded; Pro and Pro Max only.",

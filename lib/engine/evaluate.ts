@@ -1,5 +1,6 @@
 import { getDevice } from "@/data/devices";
-import type { BlockReason, EvalContext, Promo } from "./types";
+import { resolveTradeTier } from "@/data/tradeTiers";
+import type { BlockReason, EvalContext, Promo, TradeTier } from "./types";
 
 const PLAN_LABEL: Record<string, string> = {
   ultimate: "Ultimate",
@@ -63,12 +64,11 @@ export function evaluatePromo(promo: Promo, ctx: EvalContext): BlockReason[] {
   if (req.tradeRequired && !trade) {
     reasons.push({ kind: "trade-required" });
   }
-  if (req.tradeTier && trade && trade.tier > req.tradeTier) {
-    reasons.push({
-      kind: "trade-tier",
-      need: req.tradeTier,
-      got: trade.tier,
-    });
+  if (req.tradeTier && trade) {
+    const got = tradeTierFor(promo, ctx);
+    if (got && got > req.tradeTier) {
+      reasons.push({ kind: "trade-tier", need: req.tradeTier, got });
+    }
   }
 
   if (req.portIn && !ctx.portIn) {
@@ -81,11 +81,30 @@ export function evaluatePromo(promo: Promo, ctx: EvalContext): BlockReason[] {
 
   // Only ask the promo what it pays once it otherwise qualifies. A value
   // function is allowed to assume its own preconditions hold.
-  if (reasons.length === 0 && !promo.valuesPending && !promo.value(ctx)) {
+  if (
+    reasons.length === 0 &&
+    !promo.valuesPending &&
+    !promo.value(ctx, tradeTierFor(promo, ctx))
+  ) {
     reasons.push({ kind: "no-value" });
   }
 
   return reasons;
+}
+
+/**
+ * The trade tier this offer would assign to what the customer is holding.
+ * Null when there is no trade-in at all. Value functions use this rather than
+ * reading `trade.tier`, so the same handset can pay two different amounts on
+ * two different offers in the same basket.
+ */
+export function tradeTierFor(promo: Promo, ctx: EvalContext): TradeTier | null {
+  const trade = ctx.device.trade;
+  if (!trade) return null;
+  if (trade.deviceId) {
+    return resolveTradeTier(trade.deviceId, promo.requires.tier1List);
+  }
+  return trade.tier ?? 2;
 }
 
 function checkDevice(promo: Promo, ctx: EvalContext): BlockReason | null {

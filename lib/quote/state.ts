@@ -9,6 +9,9 @@ import type {
 export interface QuoteDeviceState {
   key: string;
   deviceId: string;
+  /** What they're trading, from the trade catalogue. Resolves tier per offer. */
+  tradeDeviceId?: string;
+  /** Fallback for a phone not in the catalogue. Ignored when tradeDeviceId is set. */
   tradeTier?: TradeTier;
   tradeLabel?: string;
   /** Full retail, entered by the rep. The guide carries no pricing. */
@@ -117,8 +120,14 @@ export function toQuoteContext(state: QuoteState, asOf: string): QuoteContext {
     devices: state.devices.map((d) => ({
       key: d.key,
       deviceId: d.deviceId,
-      ...(d.tradeTier
-        ? { trade: { tier: d.tradeTier, label: d.tradeLabel } }
+      ...(d.tradeDeviceId || d.tradeTier
+        ? {
+            trade: {
+              deviceId: d.tradeDeviceId,
+              tier: d.tradeTier,
+              label: d.tradeLabel,
+            },
+          }
         : {}),
     })),
   };

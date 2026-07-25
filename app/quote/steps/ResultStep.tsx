@@ -4,8 +4,20 @@ import { useMemo, useState } from "react";
 import { StepHeading } from "@/components/ui";
 import { PERKS, PLAN_LABELS } from "@/config/pricing";
 import { getDevice } from "@/data/devices";
+import { getTradeDevice } from "@/data/tradeTiers";
 import { money } from "@/lib/quote/math";
+import type { QuoteDeviceState } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
+
+/** Names the actual handset where we have it — "Tier 2" means nothing to a customer. */
+function tradeSuffix(entry: QuoteDeviceState): string {
+  const traded = entry.tradeDeviceId
+    ? getTradeDevice(entry.tradeDeviceId)
+    : undefined;
+  if (traded) return ` (trading a ${traded.name})`;
+  if (entry.tradeTier) return ` (Tier ${entry.tradeTier} trade)`;
+  return "";
+}
 
 export default function ResultStep({ state, engine, math }: StepProps) {
   const [copied, setCopied] = useState(false);
@@ -224,8 +236,7 @@ function buildTape(
   for (const entry of state.devices) {
     const device = getDevice(entry.deviceId);
     if (!device) continue;
-    const trade = entry.tradeTier ? ` (Tier ${entry.tradeTier} trade)` : "";
-    lines.push(`${device.name}${trade}`);
+    lines.push(`${device.name}${tradeSuffix(entry)}`);
   }
 
   if (state.devices.length) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TIER1_LISTS, resolveTradeTier } from "@/data/tradeTiers";
 import { runEngine } from "@/lib/engine";
 import type { QuoteContext, QuoteDevice } from "@/lib/engine/types";
 
@@ -247,6 +248,61 @@ describe("promos whose payout tables are not transcribed yet", () => {
     expect(result.pending.map((p) => p.promo.id)).toContain(
       "tiered-trade-fold8-1100-upgrade",
     );
+  });
+});
+
+describe("trade tier is a property of the (handset, offer) pair", () => {
+  const traded = (buy: string, tradeDeviceId: string): QuoteDevice => ({
+    key: `p:${buy}`,
+    deviceId: buy,
+    trade: { deviceId: tradeDeviceId },
+  });
+
+  it("pays a Galaxy S21 as Tier 1 on the $830 Apple offer", () => {
+    const result = runEngine(
+      ctx({ devices: [traded("iphone-17-pro", "galaxy-s21")] }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-apple-830",
+    );
+    expect(trade?.value.amountOff).toBe(830);
+  });
+
+  it("drops the same S21 to Tier 2 on the $1,100 Samsung offer", () => {
+    // Same phone, same order, different offer — the lists genuinely differ, and
+    // this $415 gap is the case a rep cannot catch by eye.
+    expect(resolveTradeTier("galaxy-s21", "tiered-830-iphone")).toBe(1);
+    expect(resolveTradeTier("galaxy-s21", "tiered-1100-samsung")).toBe(2);
+  });
+
+  it("pays an S21 FE as Tier 1 everywhere, unlike the S21", () => {
+    for (const list of Object.keys(TIER1_LISTS)) {
+      expect(resolveTradeTier("galaxy-s21-fe", list)).toBe(1);
+    }
+  });
+
+  it("treats an unrecognised handset as Tier 2 rather than rejecting it", () => {
+    expect(resolveTradeTier("nokia-3310", "tiered-830-iphone")).toBe(2);
+  });
+
+  it("still honours a hand-set tier when no handset is named", () => {
+    const result = runEngine(
+      ctx({ devices: [{ key: "p1", deviceId: "iphone-17-pro", trade: { tier: 2 } }] }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-apple-830",
+    );
+    expect(trade?.value.amountOff).toBe(415);
+  });
+
+  it("blocks the Tier 1-only switcher card on a Tier 2 trade", () => {
+    const result = runEngine(
+      ctx({ devices: [traded("iphone-17-pro", "galaxy-a10")] }),
+    );
+    const reasons = blockedFor(result, "switcher-gc-270").flatMap(
+      (b) => b.reasons,
+    );
+    expect(reasons.some((r) => r.kind === "trade-tier")).toBe(true);
   });
 });
 

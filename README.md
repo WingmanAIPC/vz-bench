@@ -73,6 +73,26 @@ The winning combination is a maximum-weight independent set over the conflict
 graph, solved exactly per connected component. Greedy would be shorter and would
 occasionally pick a lone $1,000 offer over an $830 trade *plus* a $270 gift card.
 
+### Trade-in tiers
+
+Tier is a property of the **(handset, offer) pair**, not of the handset. The
+three tiered-trade offers publish near-identical Tier 1 lists with small
+differences, so a Galaxy S21 is Tier 1 on the $830 Apple offer and Tier 2 on the
+$1100 Samsung one — a $415 swing on the same phone in the same basket.
+
+So the rep picks what the customer is actually holding and `data/tradeTiers.ts`
+resolves tier per offer. The device step names every offer's verdict, which is
+the only way that split is visible to anyone.
+
+The lists are composed from named groups (`GALAXY_S21_FLAGSHIPS`,
+`GALAXY_FOLDABLES_3`, and so on) rather than written out three times, so the
+weekly reconcile only has to read the differences.
+
+Tier 2 is a floor rather than a rejection — the guide defines it as "any other
+smartphone not listed in Tier 1" — so an unrecognised handset resolves to Tier 2
+instead of erroring, which is also correct for the long tail nobody will
+enumerate.
+
 ### Near misses
 
 A promo blocked by exactly one *changeable* condition — plan tier, port-in,
@@ -102,10 +122,13 @@ Two honesty flags exist so the app never invents money:
 Anything below is either a placeholder or unread. `/settings` lists it and lets
 a rep replace it; every quote tape footnotes it.
 
-- **Samsung and Android tiered-trade payouts.** Six offers (OSTs 409208, 408433,
-  409917, 409915, 410005) have eligibility encoded but no amounts. They came
-  from photographs of a monitor where the value tables were about thirteen
-  pixels per row.
+- **Samsung and Android tiered-trade payouts.** Five offers (OSTs 409208,
+  408433, 409917, 409915, 410005) have eligibility and Tier 1 lists encoded but
+  no dollar amounts. They came from photographs of a monitor; the Tier 1 device
+  lists are legible, the payout tables are not — only the Ultimate column
+  survives, and plan tier is exactly what drives the payout. Fixing this needs a
+  screenshot taken on the machine rather than a photo of the screen, or the PDF
+  pages themselves.
 - **Protection pricing.** Not in the promo guide. Contributes nothing to a quote
   until set.
 - **Home internet.** Tiers, pricing, and the mobile bundle discount are unknown.
@@ -123,7 +146,7 @@ app/            screens — login, home, /promos, /quote wizard, /settings
 lib/engine/     eligibility, conflict resolution, near misses
 lib/quote/      wizard state, draft persistence, quote math
 lib/auth/       PIN check, jose session, rate limiting
-data/           promos and the device catalogue
+data/           promos, the buy catalogue, and per-offer Tier 1 trade lists
 config/         plan pricing, perks, fees, commission
 tests/          the six conflict cases, as acceptance criteria
 ```
