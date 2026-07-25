@@ -1,0 +1,261 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { StepHeading } from "@/components/ui";
+import { PERKS, PLAN_LABELS } from "@/config/pricing";
+import { getDevice } from "@/data/devices";
+import { money } from "@/lib/quote/math";
+import type { StepProps } from "@/lib/quote/stepProps";
+
+export default function ResultStep({ state, engine, math }: StepProps) {
+  const [copied, setCopied] = useState(false);
+
+  const tape = useMemo(
+    () => buildTape(state, engine, math),
+    [state, engine, math],
+  );
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(tape);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const savingsVsCurrent =
+    state.currentBill && state.currentBill > 0
+      ? state.currentBill - math.monthlyTotal
+      : null;
+
+  return (
+    <div className="grid gap-4">
+      <StepHeading
+        title="The numbers"
+        hint="Monthly, first bill, and what it comes to over 36 months."
+      />
+
+      <div className="rounded-2xl border border-border bg-surface p-5">
+        <Row label={PLAN_LABELS[state.planTier]} value={money(math.planTotal)}>
+          {state.lines} line{state.lines > 1 ? "s" : ""} at{" "}
+          {money(math.planPerLine)} each
+        </Row>
+
+        {state.perks.length > 0 && (
+          <Row label="Perks" value={money(math.perksTotal)}>
+            {PERKS.filter((p) => state.perks.includes(p.id))
+              .map((p) => p.name)
+              .join(", ")}
+          </Row>
+        )}
+
+        {state.devices.length > 0 && (
+          <Row
+            label="Device payments"
+            value={money(math.deviceNetMonthly)}
+            strike={
+              math.creditMonthly > 0 ? money(math.deviceGrossMonthly) : undefined
+            }
+          >
+            {math.creditMonthly > 0
+              ? `${money(math.deviceGrossMonthly)} less ${money(math.creditMonthly)} in monthly credits`
+              : "Before any credits"}
+            {math.devicesMissingRetail > 0 &&
+              ` · ${math.devicesMissingRetail} missing a retail price`}
+          </Row>
+        )}
+
+        {state.protectionCount > 0 && (
+          <Row
+            label="Protection"
+            value={math.protectionTotal > 0 ? money(math.protectionTotal) : "—"}
+          >
+            {state.protectionCount} device
+            {state.protectionCount > 1 ? "s" : ""}
+            {math.protectionTotal > 0 ? "" : ", no price set"}
+          </Row>
+        )}
+
+        <div className="mt-4 flex items-baseline justify-between border-t border-border pt-4">
+          <span className="font-semibold">Monthly</span>
+          <span className="text-2xl font-semibold tabular-nums">
+            {money(math.monthlyTotal)}
+          </span>
+        </div>
+
+        {savingsVsCurrent !== null && (
+          <p
+            className={`mt-1 text-right text-sm ${savingsVsCurrent > 0 ? "text-good" : "text-muted"}`}
+          >
+            {savingsVsCurrent > 0
+              ? `${money(savingsVsCurrent)} a month less than the ${money(state.currentBill ?? 0)} they pay now`
+              : `${money(Math.abs(savingsVsCurrent))} a month more than they pay now`}
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Stat
+          label="First bill"
+          value={`${money(math.firstBillLow)}–${money(math.firstBillHigh)}`}
+          detail={`Includes ${money(math.activationTotal)} in activation`}
+        />
+        <Stat
+          label="36 months"
+          value={money(math.thirtySixMonthTotal)}
+          detail="After one-time credits"
+        />
+      </div>
+
+      {(engine.total > 0 || math.oneTimeCredits > 0 || engine.upTo > 0) && (
+        <div className="rounded-2xl border border-good/30 bg-good/5 p-5">
+          <p className="mb-3 text-sm font-semibold text-good">
+            {money(engine.total)} in promotions
+          </p>
+          <div className="grid gap-2">
+            {engine.byDevice
+              .flatMap((d) => d.bestStack)
+              .map((item) => (
+                <div
+                  key={`${item.deviceKey}:${item.promo.id}`}
+                  className="flex items-baseline justify-between gap-3 text-sm"
+                >
+                  <span className="min-w-0 text-muted">{item.promo.title}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {item.promo.valuesPending
+                      ? "check OST"
+                      : `${item.value.isMaximum ? "up to " : ""}${money(item.value.amountOff)}`}
+                  </span>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {math.caveats.length > 0 && (
+        <div className="rounded-2xl border border-border bg-surface p-5">
+          <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
+            What this does not account for
+          </p>
+          <ul className="grid gap-1.5">
+            {math.caveats.map((caveat) => (
+              <li key={caveat} className="text-sm leading-relaxed text-muted">
+                {caveat}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={copy}
+        className="rounded-xl border border-border py-3.5 text-sm font-medium transition-colors active:bg-surface-2"
+      >
+        {copied ? "Copied" : "Copy as text"}
+      </button>
+    </div>
+  );
+}
+
+function Row({
+  label,
+  value,
+  strike,
+  children,
+}: {
+  label: string;
+  value: string;
+  strike?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="border-b border-border py-3 first:pt-0 last:border-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-medium">{label}</span>
+        <span className="shrink-0 tabular-nums">
+          {strike && (
+            <span className="mr-2 text-muted line-through">{strike}</span>
+          )}
+          {value}
+        </span>
+      </div>
+      {children && (
+        <p className="mt-0.5 text-sm leading-relaxed text-muted">{children}</p>
+      )}
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-4">
+      <p className="text-xs uppercase tracking-wider text-muted">{label}</p>
+      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
+      <p className="mt-0.5 text-xs leading-relaxed text-muted">{detail}</p>
+    </div>
+  );
+}
+
+function buildTape(
+  state: StepProps["state"],
+  engine: StepProps["engine"],
+  math: StepProps["math"],
+): string {
+  const lines: string[] = [];
+
+  lines.push(`${PLAN_LABELS[state.planTier]} — ${state.lines} line${state.lines > 1 ? "s" : ""}`);
+  lines.push(`Plan: ${money(math.planTotal)}/mo (${money(math.planPerLine)} per line)`);
+
+  if (state.perks.length) {
+    lines.push(`Perks: ${money(math.perksTotal)}/mo`);
+  }
+
+  for (const entry of state.devices) {
+    const device = getDevice(entry.deviceId);
+    if (!device) continue;
+    const trade = entry.tradeTier ? ` (Tier ${entry.tradeTier} trade)` : "";
+    lines.push(`${device.name}${trade}`);
+  }
+
+  if (state.devices.length) {
+    lines.push(`Device payments: ${money(math.deviceNetMonthly)}/mo`);
+  }
+
+  lines.push("");
+  lines.push(`Monthly: ${money(math.monthlyTotal)}`);
+  lines.push(`First bill: ${money(math.firstBillLow)}–${money(math.firstBillHigh)}`);
+  lines.push(`36-month total: ${money(math.thirtySixMonthTotal)}`);
+
+  const stack = engine.byDevice.flatMap((d) => d.bestStack);
+  if (stack.length) {
+    lines.push("");
+    lines.push(`Promotions (${money(engine.total)}):`);
+    for (const item of stack) {
+      const amount = item.promo.valuesPending
+        ? "see OST"
+        : `${item.value.isMaximum ? "up to " : ""}${money(item.value.amountOff)}`;
+      lines.push(`  ${item.promo.title} — ${amount}`);
+    }
+  }
+
+  if (math.caveats.length) {
+    lines.push("");
+    for (const caveat of math.caveats) lines.push(`* ${caveat}`);
+  }
+
+  lines.push("");
+  lines.push("Estimate only. Not a contract.");
+
+  return lines.join("\n");
+}

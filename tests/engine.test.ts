@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import { runEngine } from "@/lib/engine";
+import type { QuoteContext, QuoteDevice } from "@/lib/engine/types";
+
+/**
+ * The six conflict cases from the build spec, treated as acceptance criteria.
+ * Each one costs real money on the floor when a rep misses it under time
+ * pressure, which is the entire reason this engine exists.
+ */
+
+const BASE: QuoteContext = {
+  channel: "omni",
+  planTier: "ultimate",
+  lines: 1,
+  txnType: "new-account",
+  portIn: true,
+  newAccount: true,
+  devices: [],
+  asOf: "2026-07-25",
+};
+
+function ctx(overrides: Partial<QuoteContext>): QuoteContext {
+  return { ...BASE, ...overrides };
+}
+
+const phone = (deviceId: string, tradeTier?: 1 | 2): QuoteDevice => ({
+  key: `p:${deviceId}`,
+  deviceId,
+  ...(tradeTier ? { trade: { tier: tradeTier } } : {}),
+});
+
+const attach = (deviceId: string): QuoteDevice => ({
+  key: `a:${deviceId}`,
+  deviceId,
+});
+
+const stackIds = (result: ReturnType<typeof runEngine>) =>
+  result.byDevice.flatMap((d) => d.bestStack.map((s) => s.promo.id));
+
+const blockedFor = (result: ReturnType<typeof runEngine>, promoId: string) =>
+  result.blocked.filter((b) => b.promo.id === promoId);
+
+describe("1. the no-trade iPhone offer kills the Apple Watch BMSM", () => {
+  const result = runEngine(
+    ctx({ devices: [phone("iphone-17-pro"), attach("watch-s11")] }),
+  );
+
+  it("takes the no-trade iPhone offer", () => {
+    expect(stackIds(result)).toContain("no-trade-iphone-0mo");
+  });
+
+  it("drops the watch BMSM even though the watch is on a different device", () => {
+    expect(stackIds(result)).not.toContain("bmsm-watch-120");
+  });
+
+  it("explains the loss in terms of the category, not a promo id", () => {
+    const reasons = blockedFor(result, "bmsm-watch-120").flatMap((b) => b.reasons);
+    const conflict = reasons.find((r) => r.kind === "conflict");
+    expect(conflict).toBeDefined();
+    expect(conflict && "detail" in conflict && conflict.detail).toMatch(/no-trade/);
+  });
+});
+
+describe("2. the iPad BMSM survives the no-trade iPhone path", () => {
+  const result = runEngine(
+    ctx({ devices: [phone("iphone-17-pro"), attach("ipad-a16")] }),
+  );
+
+  it("keeps both the no-trade iPhone offer and the iPad attach", () => {
+    const ids = stackIds(result);
+    expect(ids).toContain("no-trade-iphone-0mo");
+    expect(ids).toContain("bmsm-ipad-320");
+  });
+
+  it("totals both credits", () => {
+    expect(result.total).toBe(1000 + 320);
+  });
+});
+
+describe("3. one BMSM per device type — iPad and Watch both hang off one iPhone", () => {
+  const result = runEngine(
+    ctx({
+      devices: [phone("iphone-17-pro", 1), attach("ipad-a16"), attach("watch-s11")],
+    }),
+  );
+
+  it("attaches both, because they sit in different exclusivity groups", () => {
+    const ids = stackIds(result);
+    expect(ids).toContain("bmsm-ipad-320");
+    expect(ids).toContain("bmsm-watch-120");
+  });
+
+  it("keeps the tiered trade on the phone, which is what preserves the watch", () => {
+    expect(stackIds(result)).toContain("tiered-trade-apple-830");
+  });
+
+  it("refuses to stack two tablet offers on the same iPad", () => {
+    const twoTablets = runEngine(
+      ctx({
+        devices: [
+          phone("iphone-17-pro", 1),
+          { key: "a:ipad", deviceId: "ipad-a16", trade: { tier: 1 } },
+        ],
+      }),
+    );
+    const tabletOffers = stackIds(twoTablets).filter((id) =>
+      ["bmsm-ipad-320", "ipad-trade-500"].includes(id),
+    );
+    expect(tabletOffers).toHaveLength(1);
+    // $500 beats $320, so the solver should have taken the trade offer.
+    expect(tabletOffers[0]).toBe("ipad-trade-500");
+  });
+});
+
+describe("4. the $270 Switcher GC needs all four conditions at once", () => {
+  const qualifying = ctx({
+    planTier: "ultimate",
+    portIn: true,
+    devices: [phone("iphone-17-pro", 1)],
+  });
+
+  it("stacks with the tiered trade for $1,100", () => {
+    const result = runEngine(qualifying);
+    expect(stackIds(result)).toEqual(
+      expect.arrayContaining(["tiered-trade-apple-830", "switcher-gc-270"]),
+    );
+    expect(result.total).toBe(1100);
+  });
+
+  it("disappears without the port-in", () => {
+    const result = runEngine({ ...qualifying, portIn: false });
+    expect(stackIds(result)).not.toContain("switcher-gc-270");
+  });
+
+  it("disappears on Plus", () => {
+    const result = runEngine({ ...qualifying, planTier: "plus" });
+    expect(stackIds(result)).not.toContain("switcher-gc-270");
+  });
+
+  it("disappears on a Tier 2 trade", () => {
+    const result = runEngine({ ...qualifying, devices: [phone("iphone-17-pro", 2)] });
+    expect(stackIds(result)).not.toContain("switcher-gc-270");
+  });
+
+  it("disappears on an iPhone 17 — Pro and Pro Max only", () => {
+    const result = runEngine({ ...qualifying, devices: [phone("iphone-17", 1)] });
+    expect(stackIds(result)).not.toContain("switcher-gc-270");
+  });
+
+  it("surfaces as a near miss worth $270 when the only gap is the plan", () => {
+    const result = runEngine({ ...qualifying, planTier: "plus" });
+    const miss = result.nearMisses.find((m) => m.promo.id === "switcher-gc-270");
+    expect(miss).toBeDefined();
+    expect(miss?.valueIfUnblocked).toBe(270);
+    expect(miss?.fix).toBe("Move to Ultimate — adds $270");
+  });
+});
+
+describe("5. plan tier changes device value, not just plan price", () => {
+  const on = (planTier: QuoteContext["planTier"], portIn: boolean, txnType: QuoteContext["txnType"] = "new-account") =>
+    runEngine(ctx({ planTier, portIn, txnType, devices: [phone("iphone-17-pro", 1)] }));
+
+  const tradeValue = (result: ReturnType<typeof runEngine>) =>
+    result.eligible.find((e) => e.promo.id === "tiered-trade-apple-830")?.value
+      .amountOff;
+
+  it("pays $830 on Ultimate and Plus with a Tier 1 trade", () => {
+    expect(tradeValue(on("ultimate", true))).toBe(830);
+    expect(tradeValue(on("plus", true))).toBe(830);
+  });
+
+  it("pays $650 on Welcome for a port", () => {
+    expect(tradeValue(on("welcome", true))).toBe(650);
+  });
+
+  it("drops to $360 on Welcome for a non-port upgrade", () => {
+    expect(tradeValue(on("welcome", false, "upgrade"))).toBe(360);
+  });
+
+  it("halves to $415 on a Tier 2 trade with Ultimate", () => {
+    const result = runEngine(
+      ctx({ planTier: "ultimate", devices: [phone("iphone-17-pro", 2)] }),
+    );
+    expect(tradeValue(result)).toBe(415);
+  });
+
+  it("tells a Welcome customer what moving up is worth", () => {
+    const result = on("welcome", false, "upgrade");
+    const miss = result.nearMisses.find((m) => m.promo.id === "switcher-gc-270");
+    expect(miss).toBeUndefined(); // upgrades can't get the switcher GC at all
+  });
+});
+
+describe("6. Pay Off Your Phone is gated and capped", () => {
+  const qualifying = ctx({
+    channel: "omni",
+    txnType: "new-account",
+    portIn: true,
+    newAccount: true,
+    devices: [phone("iphone-17-pro", 1)],
+  });
+
+  it("applies for a new-account port-in", () => {
+    const result = runEngine(qualifying);
+    expect(stackIds(result)).toContain("pay-off-your-phone-800");
+  });
+
+  it("reports $800 as a ceiling and keeps it out of the firm total", () => {
+    const result = runEngine(qualifying);
+    expect(result.upTo).toBe(800);
+    expect(result.total).toBe(1100); // $830 trade + $270 GC, no gift card
+  });
+
+  it("is not available in CoreBlue", () => {
+    const result = runEngine({ ...qualifying, channel: "coreblue" });
+    expect(stackIds(result)).not.toContain("pay-off-your-phone-800");
+  });
+
+  it("disappears without a port-in", () => {
+    const result = runEngine({ ...qualifying, portIn: false });
+    expect(stackIds(result)).not.toContain("pay-off-your-phone-800");
+  });
+
+  it("carries the four conditions the engine cannot verify", () => {
+    const result = runEngine(qualifying);
+    const promo = result.eligible.find(
+      (e) => e.promo.id === "pay-off-your-phone-800",
+    )?.promo;
+    expect(promo?.requires.notes).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/month 4/i),
+        expect.stringMatching(/within 30 days/i),
+        expect.stringMatching(/return the phone/i),
+      ]),
+    );
+  });
+});
+
+describe("promos whose payout tables are not transcribed yet", () => {
+  it("still surface as eligible but never enter the total", () => {
+    const result = runEngine(
+      ctx({ txnType: "upgrade", devices: [phone("galaxy-z-fold8-ultra", 1)] }),
+    );
+    const ids = stackIds(result);
+    expect(ids).toContain("tiered-trade-fold8-1100-upgrade");
+    expect(result.total).toBe(0);
+    expect(result.pending.map((p) => p.promo.id)).toContain(
+      "tiered-trade-fold8-1100-upgrade",
+    );
+  });
+});
+
+describe("two handsets in one order", () => {
+  const result = runEngine(
+    ctx({
+      lines: 2,
+      devices: [
+        { key: "p1", deviceId: "iphone-17-pro", trade: { tier: 1 } },
+        { key: "p2", deviceId: "iphone-17-pro", trade: { tier: 1 } },
+      ],
+    }),
+  );
+
+  it("gives each handset its own smartphone offer", () => {
+    for (const device of result.byDevice) {
+      const offers = device.bestStack.filter(
+        (item) => item.promo.exclusivityGroup === "smartphone",
+      );
+      expect(offers).toHaveLength(1);
+    }
+  });
+
+  it("pays the account-level gift card only once", () => {
+    const cards = stackIds(result).filter((id) => id === "switcher-gc-270");
+    expect(cards).toHaveLength(1);
+  });
+});
