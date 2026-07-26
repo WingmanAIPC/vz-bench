@@ -6,12 +6,12 @@ import {
   type HomeInternetPlan,
   PERKS,
   PLAN_LABELS,
-  SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
   VERIZON_ONE,
   VERIZON_ONE_ID,
   isPricedPlan,
   planPrice,
   priceConnectedDevices,
+  simplicityBasePerLine,
   simplicityPerLine,
 } from "@/config/pricing";
 import {
@@ -215,6 +215,7 @@ export function computeQuote(
 
   const perLineSimplicity = simplicityPerLine(
     state.simplicityDiscounts,
+    state.txnType,
     state.portIn,
     state.simplicityBillUploaded,
   );
@@ -378,9 +379,11 @@ function protectionFor(state: QuoteState): ProtectionComparison | null {
 }
 
 function simplicityBaseForDiscount(state: QuoteState): number {
-  return state.portIn || state.simplicityBillUploaded
-    ? 30
-    : SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
+  return simplicityBasePerLine(
+    state.txnType,
+    state.portIn,
+    state.simplicityBillUploaded,
+  );
 }
 
 function isMyPlan(tier: PlanTier): boolean {

@@ -43,9 +43,12 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
   const nextLine = incrementalLineCost(state.planTier, state.lines);
   const bestCredit = Math.max(...TIERS.map((t) => creditByTier[t]));
   const reducedSimplicity = simplicityQualifiesForReducedRate(
+    state.txnType,
     state.portIn,
     state.simplicityBillUploaded,
   );
+  const existingAccount =
+    state.txnType === "aal" || state.txnType === "upgrade";
   const tabletCount = state.devices.filter(
     (d) => getDevice(d.deviceId)?.kind === "tablet",
   ).length;
@@ -66,12 +69,14 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
             ? {
                 perLine: simplicityPerLine(
                   state.simplicityDiscounts,
+                  state.txnType,
                   state.portIn,
                   state.simplicityBillUploaded,
                 ),
                 total:
                   simplicityPerLine(
                     state.simplicityDiscounts,
+                    state.txnType,
                     state.portIn,
                     state.simplicityBillUploaded,
                   ) * state.lines,
@@ -133,26 +138,32 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
       {state.planTier === "simplicity" && (
         <>
           <Callout title="Simplicity line rate">
-            {reducedSimplicity
-              ? state.portIn
-                ? "Porting a number in qualifies for $30/line. Those Who Serve is an extra 10% off in add-ons."
-                : "Previous bill uploaded — $30/line. Those Who Serve is an extra 10% off in add-ons."
-              : "$45/line without a port-in or uploaded bill. Port a number or confirm bill upload below for $30/line."}{" "}
+            {existingAccount
+              ? "$45/line on upgrades and add-a-line — the $30 switcher rate is only for new accounts and prepaid-to-postpaid."
+              : reducedSimplicity
+                ? state.txnType === "pre-to-post"
+                  ? "Prepaid to postpaid qualifies for $30/line. Those Who Serve is an extra 10% off in add-ons."
+                  : state.portIn
+                    ? "Porting a number in qualifies for $30/line. Those Who Serve is an extra 10% off in add-ons."
+                    : "Previous bill uploaded — $30/line. Those Who Serve is an extra 10% off in add-ons."
+                : "$45/line without a port-in or uploaded bill. Port a number or confirm bill upload below for $30/line."}{" "}
             Handsets go on a Simplicity Plus or Pro tier rather than a normal
             device payment, and Simplicity does not qualify for in-market device
             offers.
           </Callout>
 
-          {!state.portIn && (
-            <Toggle
-              label="Previous bill uploaded"
-              detail="Customer provided their current carrier bill — qualifies for $30/line."
-              checked={state.simplicityBillUploaded}
-              onChange={(simplicityBillUploaded) =>
-                dispatch({ type: "set", patch: { simplicityBillUploaded } })
-              }
-            />
-          )}
+          {!existingAccount &&
+            state.txnType !== "pre-to-post" &&
+            !state.portIn && (
+              <Toggle
+                label="Previous bill uploaded"
+                detail="Customer provided their current carrier bill — qualifies for $30/line on a new account."
+                checked={state.simplicityBillUploaded}
+                onChange={(simplicityBillUploaded) =>
+                  dispatch({ type: "set", patch: { simplicityBillUploaded } })
+                }
+              />
+            )}
         </>
       )}
 

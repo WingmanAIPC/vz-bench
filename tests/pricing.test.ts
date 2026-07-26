@@ -33,27 +33,59 @@ describe("Simplicity", () => {
     }
   });
 
-  it("charges $30/line with port-in or uploaded bill", () => {
-    expect(simplicityPerLine([], true, false)).toBe(
+  it("charges $30/line on new-account with port-in or uploaded bill", () => {
+    expect(simplicityPerLine([], "new-account", true, false)).toBe(
       SIMPLICITY_NEW_ACCOUNT_PER_LINE,
     );
-    expect(simplicityPerLine([], false, true)).toBe(
+    expect(simplicityPerLine([], "new-account", false, true)).toBe(
       SIMPLICITY_NEW_ACCOUNT_PER_LINE,
     );
-    expect(simplicityPerLine(["those-who-serve"], true, false)).toBe(27);
+    expect(simplicityPerLine(["those-who-serve"], "new-account", true, false)).toBe(
+      27,
+    );
   });
 
-  it("charges $45/line without port-in or uploaded bill", () => {
-    expect(simplicityPerLine([], false, false)).toBe(
+  it("charges $30/line for prepaid-to-postpaid", () => {
+    expect(simplicityPerLine([], "pre-to-post", false, false)).toBe(
+      SIMPLICITY_NEW_ACCOUNT_PER_LINE,
+    );
+  });
+
+  it("charges $45/line on upgrade and add-a-line even with port-in", () => {
+    expect(simplicityPerLine([], "upgrade", true, false)).toBe(
       SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
     );
-    expect(simplicityPerLine(["those-who-serve"], false, false)).toBe(40.5);
+    expect(simplicityPerLine([], "aal", true, true)).toBe(
+      SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
+    );
   });
 
-  it("qualifies for reduced rate when porting or bill uploaded", () => {
-    expect(simplicityQualifiesForReducedRate(true, false)).toBe(true);
-    expect(simplicityQualifiesForReducedRate(false, true)).toBe(true);
-    expect(simplicityQualifiesForReducedRate(false, false)).toBe(false);
+  it("charges $45/line on new-account without port-in or uploaded bill", () => {
+    expect(simplicityPerLine([], "new-account", false, false)).toBe(
+      SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
+    );
+    expect(
+      simplicityPerLine(["those-who-serve"], "new-account", false, false),
+    ).toBe(40.5);
+  });
+
+  it("qualifies for reduced rate only on switcher / prepaid-to-postpaid", () => {
+    expect(simplicityQualifiesForReducedRate("new-account", true, false)).toBe(
+      true,
+    );
+    expect(simplicityQualifiesForReducedRate("new-account", false, true)).toBe(
+      true,
+    );
+    expect(simplicityQualifiesForReducedRate("new-account", false, false)).toBe(
+      false,
+    );
+    expect(simplicityQualifiesForReducedRate("pre-to-post", false, false)).toBe(
+      true,
+    );
+    expect(simplicityQualifiesForReducedRate("upgrade", true, false)).toBe(
+      false,
+    );
+    expect(simplicityQualifiesForReducedRate("aal", true, true)).toBe(false);
   });
 
   it("puts an $830 phone in Plus and a $1,200 phone in Pro", () => {
@@ -190,6 +222,7 @@ describe("the quote tape", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
+        txnType: "new-account",
         portIn: true,
         lines: 3,
       }),
@@ -199,6 +232,36 @@ describe("the quote tape", () => {
     expect(math.planTotal).toBe(90);
     expect(math.simplicityDiscountMonthly).toBe(0);
     expect(math.verizonMonthlyTotal).toBe(90);
+  });
+
+  it("prices Simplicity at $45/line on upgrade and add-a-line", () => {
+    for (const txnType of ["upgrade", "aal"] as const) {
+      const math = computeQuote(
+        base({
+          planTier: "simplicity",
+          txnType,
+          portIn: true,
+          lines: 1,
+        }),
+        emptyEngine,
+      );
+      expect(math.planPerLine).toBe(45);
+      expect(math.planTotal).toBe(45);
+    }
+  });
+
+  it("prices Simplicity at $30/line for prepaid-to-postpaid", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        txnType: "pre-to-post",
+        portIn: false,
+        lines: 1,
+      }),
+      emptyEngine,
+    );
+    expect(math.planPerLine).toBe(30);
+    expect(math.planTotal).toBe(30);
   });
 
   it("prices Simplicity at $30/line with uploaded bill", () => {
@@ -524,7 +587,12 @@ describe("the Simplicity discount reducer", () => {
     });
     expect(withDiscount.simplicityDiscounts).toEqual(["those-who-serve"]);
     expect(
-      simplicityPerLine(withDiscount.simplicityDiscounts, true, false),
+      simplicityPerLine(
+        withDiscount.simplicityDiscounts,
+        "new-account",
+        true,
+        false,
+      ),
     ).toBe(27);
 
     const cleared = quoteReducer(withDiscount, {

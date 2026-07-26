@@ -8,6 +8,7 @@ import {
   PERKS,
   SIMPLICITY_DISCOUNTS,
   VERIZON_ONE_ID,
+  simplicityQualifiesForReducedRate,
 } from "@/config/pricing";
 import {
   APPLECARE_SERVICE_FEES,
@@ -37,7 +38,13 @@ export default function AddonsStep({ state, dispatch, math }: StepProps) {
 }
 
 function SimplicitySection({ state, dispatch, math }: SectionProps) {
-  const reduced = state.portIn || state.simplicityBillUploaded;
+  const existingAccount =
+    state.txnType === "aal" || state.txnType === "upgrade";
+  const reduced = simplicityQualifiesForReducedRate(
+    state.txnType,
+    state.portIn,
+    state.simplicityBillUploaded,
+  );
   return (
     <section>
       <div className="mb-2 flex items-baseline justify-between">
@@ -49,11 +56,15 @@ function SimplicitySection({ state, dispatch, math }: SectionProps) {
         </span>
       </div>
       <p className="mb-3 text-sm leading-relaxed text-muted">
-        {reduced
-          ? state.portIn
-            ? "Porting a number in — $30/line before add-on discounts."
-            : "Previous bill uploaded — $30/line before add-on discounts."
-          : "$45/line — port a number or confirm bill upload on the plan step for $30/line."}
+        {existingAccount
+          ? "$45/line on upgrades and add-a-line."
+          : reduced
+            ? state.txnType === "pre-to-post"
+              ? "Prepaid to postpaid — $30/line before add-on discounts."
+              : state.portIn
+                ? "Porting a number in — $30/line before add-on discounts."
+                : "Previous bill uploaded — $30/line before add-on discounts."
+            : "$45/line — port a number or confirm bill upload on the plan step for $30/line."}
       </p>
       <div className="grid gap-2">
         {SIMPLICITY_DISCOUNTS.map((discount) => {
