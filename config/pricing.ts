@@ -25,30 +25,45 @@ const unverified = <T,>(value: T, why: string): Unverified<T> => ({
 // ── Plans ────────────────────────────────────────────────────────────────────
 
 /**
- * Per line per month, indexed by line count. Straight off page 1 of the 7/23
- * guide, which is the only page of that PDF with selectable text.
- *
- * The 5-line column really is higher than the 4-line column. Four lines is the
- * per-line floor and the fifth line costs $60 incremental — more than the
- * 4-line per-line rate. It reads like a typo and is not one.
+ * Per line per month, indexed by line count. Active source: Customer
+ * Recommendation Worksheet smartphone table — AutoPay discount included, same
+ * as Simplicity. The worksheet's "4+" column is stored as both 4 and 5 so the
+ * existing table lookup keeps working; beyond 5 lines we hold the 4+ rate.
  */
 export const PLAN_PER_LINE: Partial<Record<PlanTier, Record<number, number>>> = {
-  ultimate: { 1: 85, 2: 77.5, 3: 63.33, 4: 55, 5: 56 },
-  plus: { 1: 70, 2: 62.5, 3: 48.33, 4: 40, 5: 41 },
-  welcome: { 1: 55, 2: 47.5, 3: 33.33, 4: 25, 5: 26 },
+  ultimate: { 1: 95, 2: 85, 3: 70, 4: 60, 5: 60 },
+  plus: { 1: 80, 2: 70, 3: 55, 4: 45, 5: 45 },
+  welcome: { 1: 65, 2: 55, 3: 40, 4: 30, 5: 30 },
   // Simplicity is flat per line at every count, which is the whole pitch.
   simplicity: { 1: 45, 2: 45, 3: 45, 4: 45, 5: 45 },
 };
 
 /**
- * These myPlan numbers are net of the automatic Account-Level National Growth
- * Discount, which the recommendation worksheet shows as $10/mo on one line,
- * $15/mo on two, and $20/mo on three or more.
+ * LEGACY — 7/23 promo-guide myPlan table, stored as net of the Account-Level
+ * National Growth Discount ($10 / $15 / $20). Those figures were what the app
+ * quoted before the worksheet AutoPay rates above became the live source.
  *
- * That is why the per-line and total columns on the worksheet never divide
- * evenly: three lines of Ultimate is $210 gross, less $20, which is the $63.33
- * per line above. Reps read the gross number off the worksheet, so the plan
- * step shows both.
+ * Verizon will likely flip Best Buy POS to a different published table again.
+ * To switch back without archaeology, assign:
+ *
+ *   PLAN_PER_LINE = { ...PLAN_PER_LINE_LEGACY_NET_OF_GROWTH, simplicity: PLAN_PER_LINE.simplicity }
+ *
+ * …and restore the growth-discount reconciliation tests in tests/pricing.test.ts.
+ * Do not delete this block.
+ */
+export const PLAN_PER_LINE_LEGACY_NET_OF_GROWTH: Record<
+  "ultimate" | "plus" | "welcome",
+  Record<number, number>
+> = {
+  ultimate: { 1: 85, 2: 77.5, 3: 63.33, 4: 55, 5: 56 },
+  plus: { 1: 70, 2: 62.5, 3: 48.33, 4: 40, 5: 41 },
+  welcome: { 1: 55, 2: 47.5, 3: 33.33, 4: 25, 5: 26 },
+};
+
+/**
+ * Account-Level National Growth Discount used only with
+ * PLAN_PER_LINE_LEGACY_NET_OF_GROWTH. Live AutoPay worksheet rates already bake
+ * in what the customer pays, so quotes do not subtract this today.
  */
 export const GROWTH_DISCOUNT: Record<number, number> = { 1: 10, 2: 15 };
 
@@ -56,6 +71,7 @@ export function growthDiscount(lines: number): number {
   return GROWTH_DISCOUNT[lines] ?? 20;
 }
 
+/** Worksheet prices 1 / 2 / 3 / 4+; key 5 mirrors the 4+ rate. */
 export const MAX_PRICED_LINES = 5;
 
 export const PLAN_LABELS: Record<PlanTier, string> = {
@@ -306,8 +322,8 @@ export function planPrice(tier: PlanTier, lines: number): PlanPrice | null {
 
 /**
  * What the next line actually costs — the number worth saying out loud. Going
- * from four lines to five is $60, which is more than any single line costs at
- * four. Going from two to three is $35.
+ * from two Ultimate lines to three is $40, not $70, because the per-line rate
+ * drops for every line already on the account.
  */
 export function incrementalLineCost(tier: PlanTier, lines: number): number | null {
   const current = planPrice(tier, lines);
@@ -391,8 +407,8 @@ export const CARRIERS = [
 ] as const;
 
 export const PLAN_PRICING_NOTES = [
-  "Plan prices are per line per month before taxes and fees, and assume all lines are on the same plan.",
-  "Four lines is the per-line floor. The fifth line adds $60, more than any single line costs at four.",
+  "Plan prices are per line per month before taxes and fees, include AutoPay, and assume all lines are on the same plan.",
+  "myPlan 4+ lines hold the worksheet 4+ per-line rate.",
 ];
 
 export { verified, unverified };

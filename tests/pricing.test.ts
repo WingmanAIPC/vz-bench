@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   HOME_INTERNET,
   MOBILE_HOME_DISCOUNT,
+  PLAN_PER_LINE_LEGACY_NET_OF_GROWTH,
   SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
   SIMPLICITY_NEW_ACCOUNT_PER_LINE,
   VERIZON_ONE_ID,
@@ -63,23 +64,35 @@ describe("Simplicity", () => {
   });
 });
 
-describe("myPlan pricing reconciles with the worksheet", () => {
-  // The worksheet prints gross totals; PLAN_PER_LINE is net of the automatic
-  // account-level growth discount. Adding it back should reproduce the sheet.
-  const gross = (tier: "ultimate" | "plus" | "welcome", lines: number) =>
-    Math.round((planPrice(tier, lines)!.total + growthDiscount(lines)) * 100) /
-    100;
-
+describe("myPlan pricing matches the AutoPay worksheet", () => {
   it("reproduces the Ultimate column", () => {
-    expect(gross("ultimate", 1)).toBe(95);
-    expect(gross("ultimate", 2)).toBe(170);
-    expect(gross("ultimate", 3)).toBe(209.99);
-    expect(gross("ultimate", 4)).toBe(240);
+    expect(planPrice("ultimate", 1)).toMatchObject({ perLine: 95, total: 95 });
+    expect(planPrice("ultimate", 2)).toMatchObject({ perLine: 85, total: 170 });
+    expect(planPrice("ultimate", 3)).toMatchObject({ perLine: 70, total: 210 });
+    expect(planPrice("ultimate", 4)).toMatchObject({ perLine: 60, total: 240 });
+    expect(planPrice("ultimate", 5)).toMatchObject({ perLine: 60, total: 300 });
   });
 
-  it("reproduces the Plus and Welcome one-line prices", () => {
-    expect(gross("plus", 1)).toBe(80);
-    expect(gross("welcome", 1)).toBe(65);
+  it("reproduces the Plus and Welcome columns", () => {
+    expect(planPrice("plus", 1)).toMatchObject({ perLine: 80, total: 80 });
+    expect(planPrice("plus", 2)).toMatchObject({ perLine: 70, total: 140 });
+    expect(planPrice("plus", 3)).toMatchObject({ perLine: 55, total: 165 });
+    expect(planPrice("plus", 4)).toMatchObject({ perLine: 45, total: 180 });
+    expect(planPrice("welcome", 1)).toMatchObject({ perLine: 65, total: 65 });
+    expect(planPrice("welcome", 2)).toMatchObject({ perLine: 55, total: 110 });
+    expect(planPrice("welcome", 3)).toMatchObject({ perLine: 40, total: 120 });
+    expect(planPrice("welcome", 4)).toMatchObject({ perLine: 30, total: 120 });
+  });
+
+  it("keeps the legacy net-of-growth table available to switch back", () => {
+    // Do not delete PLAN_PER_LINE_LEGACY_NET_OF_GROWTH — POS will flip again.
+    const legacy = PLAN_PER_LINE_LEGACY_NET_OF_GROWTH.ultimate;
+    expect(
+      Math.round((legacy[1] + growthDiscount(1)) * 100) / 100,
+    ).toBe(95);
+    expect(
+      Math.round((legacy[2] * 2 + growthDiscount(2)) * 100) / 100,
+    ).toBe(170);
   });
 });
 
@@ -239,7 +252,7 @@ describe("the quote tape", () => {
       }),
       emptyEngine,
     );
-    expect(math.planTotal).toBe(155);
+    expect(math.planTotal).toBe(170);
     expect(math.simplicityDiscountMonthly).toBe(0);
   });
 

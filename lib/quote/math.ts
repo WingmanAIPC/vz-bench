@@ -395,7 +395,7 @@ function caveatsFor(
 
   if (planEstimated) {
     caveats.push(
-      `The guide only prices up to 5 lines. ${state.lines} lines holds the 5-line rate — confirm before quoting.`,
+      `The worksheet prices up to a 4+ rate. ${state.lines} lines holds that rate — confirm before quoting.`,
     );
   }
 

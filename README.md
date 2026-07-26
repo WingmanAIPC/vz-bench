@@ -194,12 +194,10 @@ pages and marked verified.
 `config/pricing.ts` and `config/protection.ts` are transcribed from the Customer
 Recommendation Worksheet, not scraped.
 
-The myPlan per-line figures are **net of the automatic Account-Level National
-Growth Discount** — $10/mo on one line, $15 on two, $20 on three or more. That
-is why the worksheet's per-line and total columns never divide evenly: three
-lines of Ultimate is $210 gross, less $20, which is the $63.33 per line in the
-table. `growthDiscount()` exists so a test can add it back and reproduce the
-printed sheet, which is what confirms the transcription.
+The myPlan per-line figures are the Customer Recommendation Worksheet rates
+**with AutoPay included** (Ultimate / Plus / Welcome). The older 7/23-guide
+table, stored net of the Account-Level National Growth Discount, lives in
+`PLAN_PER_LINE_LEGACY_NET_OF_GROWTH` so it can be swapped back when POS flips.
 
 Retail device prices were derived from the promo tables rather than scraped, and
 spot-checking against Best Buy's own listing for the iPhone 17 Pro returns the

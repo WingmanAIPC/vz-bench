@@ -145,21 +145,19 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
         </>
       )}
 
-      {state.lines >= MAX_PRICED_LINES && state.planTier !== "simplicity" && (
-        <Callout tone="warn" title="Past the guide's table">
-          The 7/23 guide only prices up to {MAX_PRICED_LINES} lines. Anything
-          beyond holds the {MAX_PRICED_LINES}-line rate here — confirm the real
-          price before you quote it.
+      {state.lines > MAX_PRICED_LINES && state.planTier !== "simplicity" && (
+        <Callout tone="warn" title="Past the worksheet table">
+          The worksheet prices 1–3 lines and a flat 4+ rate. {state.lines} lines
+          holds the 4+ rate here — confirm the real price before you quote it.
         </Callout>
       )}
 
-      {nextLine !== null && state.lines < MAX_PRICED_LINES && (
+      {nextLine !== null && state.lines < 4 && (
         <NextLineBanner
           lineNumber={state.lines + 1}
           cost={nextLine}
           from={planPrice(state.planTier, state.lines)?.total ?? 0}
           to={planPrice(state.planTier, state.lines + 1)?.total ?? 0}
-          isFifth={state.lines === 4}
           onAdd={() =>
             dispatch({ type: "set", patch: { lines: state.lines + 1 } })
           }
@@ -171,7 +169,7 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
 
 /**
  * The single most persuasive number on this screen. Adding a third line to a
- * two-line Ultimate account is $40, not $63 — the per-line rate drops for every
+ * two-line Ultimate account is $40, not $70 — the per-line rate drops for every
  * existing line at the same time. Phrasing it as what the line *would only be*
  * is the difference between a rep mentioning it and a customer buying it.
  */
@@ -180,42 +178,31 @@ function NextLineBanner({
   cost,
   from,
   to,
-  isFifth,
   onAdd,
 }: {
   lineNumber: number;
   cost: number;
   from: number;
   to: number;
-  isFifth: boolean;
   onAdd: () => void;
 }) {
   return (
-    <div
-      className={`rounded-2xl border p-4 ${
-        isFifth ? "border-warn/40 bg-warn/10" : "border-good/40 bg-good/10"
-      }`}
-    >
+    <div className="rounded-2xl border border-good/40 bg-good/10 p-4">
       <p className="text-xs font-medium uppercase tracking-wider text-muted">
-        {isFifth ? "Worth saying out loud" : "Worth offering"}
+        Worth offering
       </p>
       <p className="mt-1.5 text-lg font-semibold leading-snug">
         Line {lineNumber} would only be{" "}
-        <span className={isFifth ? "text-warn" : "text-good"}>
-          {money(cost)} a month
-        </span>
+        <span className="text-good">{money(cost)} a month</span>
       </p>
       <p className="mt-1 text-sm leading-relaxed text-muted">
-        {isFifth
-          ? `Four lines is the per-line floor, so the fifth costs more than any single line does at four. It takes the account from ${money(from)} to ${money(to)}.`
-          : `Takes the account from ${money(from)} to ${money(to)}, because the per-line rate drops for every line they already have.`}
+        Takes the account from {money(from)} to {money(to)}, because the
+        per-line rate drops for every line they already have.
       </p>
       <button
         type="button"
         onClick={onAdd}
-        className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 ${
-          isFifth ? "bg-warn/20 text-warn" : "bg-good/20 text-good"
-        }`}
+        className="mt-3 rounded-xl bg-good/20 px-4 py-2.5 text-sm font-medium text-good transition-opacity hover:opacity-90"
       >
         Add line {lineNumber}
       </button>
