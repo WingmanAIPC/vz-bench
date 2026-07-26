@@ -203,7 +203,7 @@ function PromoCard({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold tracking-tight">{promo.title}</span>
             {!promo.expired && daysLeft !== null && (
-              <Tag tone="warn">
+              <Tag tone={endsInTone(daysLeft)}>
                 {daysLeft <= 0
                   ? "ends today"
                   : daysLeft === 1
@@ -295,18 +295,29 @@ function PromoCard({
   );
 }
 
+function endsInTone(daysLeft: number): "good" | "warn" | "danger" {
+  if (daysLeft > 7) return "good";
+  if (daysLeft < 3) return "danger";
+  return "warn";
+}
+
 function Tag({
   children,
   tone = "muted",
 }: {
   children: React.ReactNode;
-  tone?: "muted" | "warn";
+  tone?: "muted" | "warn" | "good" | "danger";
 }) {
+  const tones = {
+    muted: "bg-surface-2 text-muted",
+    warn: "bg-warn/15 text-warn",
+    good: "bg-good/15 text-good",
+    danger: "bg-accent/15 text-accent",
+  };
+
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-        tone === "warn" ? "bg-warn/15 text-warn" : "bg-surface-2 text-muted"
-      }`}
+      className={`rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}
     >
       {children}
     </span>
