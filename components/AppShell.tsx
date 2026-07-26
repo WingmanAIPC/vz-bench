@@ -32,10 +32,12 @@ export default async function AppShell({
               <VerizonLogo />
             </Link>
           )}
-          <h1 className="flex-1 truncate text-base font-semibold tracking-tight">
-            {title}
-          </h1>
-          {action}
+          <div className="flex min-w-0 flex-1 items-center gap-0.5">
+            <h1 className="truncate text-base font-semibold tracking-tight">
+              {title}
+            </h1>
+            {action}
+          </div>
           {rep && (
             <form action="/api/logout" method="post">
               <button
