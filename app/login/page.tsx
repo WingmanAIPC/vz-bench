@@ -10,7 +10,7 @@ export default function LoginPage() {
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(238,0,0,0.18),_transparent_50%)]"
       />
-      <div className="relative w-full">
+      <div className="relative flex w-full justify-center">
         <Suspense
           fallback={
             <div className="mx-auto grid w-full max-w-xs gap-6">

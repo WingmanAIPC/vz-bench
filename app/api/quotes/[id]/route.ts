@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { currentRep } from "@/lib/auth/server";
-import { getQuote, updateQuote } from "@/lib/quotes/store";
+import { deleteQuote, getQuote, updateQuote } from "@/lib/quotes/store";
 import {
   parseFollowUpAt,
   parseOutcome,
@@ -90,4 +90,35 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   return NextResponse.json({ quote: result.data });
+}
+
+export async function DELETE(_request: Request, context: RouteContext) {
+  const rep = await currentRep();
+  if (!rep) {
+    return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  }
+
+  const status = supabaseStatus();
+  if (status.kind !== "ready") {
+    return NextResponse.json(
+      { error: supabaseStatusMessage(status) },
+      { status: 503 },
+    );
+  }
+
+  const { id } = await context.params;
+  const existing = await getQuote(rep.id, id);
+  if (!existing.ok) {
+    return NextResponse.json({ error: existing.error }, { status: 500 });
+  }
+  if (!existing.data) {
+    return NextResponse.json({ error: "Quote not found." }, { status: 404 });
+  }
+
+  const result = await deleteQuote(rep.id, id);
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
 }

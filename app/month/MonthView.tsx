@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { IconQuote } from "@/components/NavIcons";
 import { COMP_RATES_CONFIRMED } from "@/config/comp";
 import { money } from "@/lib/quote/math";
@@ -32,13 +34,18 @@ function followUpDue(quote: SavedQuote, today: string): boolean {
 }
 
 export default function MonthView({
-  quotes,
+  quotes: serverQuotes,
   configured,
 }: {
   quotes: SavedQuote[];
   configured: boolean;
 }) {
+  const router = useRouter();
   const { settings } = useSettings();
+  const [removedIds, setRemovedIds] = useState<Set<string>>(() => new Set());
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const quotes = serverQuotes.filter((q) => !removedIds.has(q.id));
   const today = new Date().toISOString().slice(0, 10);
   const thisMonth = monthKey(today);
   const monthQuotes = quotes.filter((q) => isInMonth(q.createdAt, thisMonth));
@@ -65,6 +72,23 @@ export default function MonthView({
     if (aDue !== bDue) return aDue - bDue;
     return Date.parse(b.createdAt) - Date.parse(a.createdAt);
   });
+
+  const removeQuote = async (id: string) => {
+    if (deletingId) return;
+    const label =
+      quotes.find((q) => q.id === id)?.customerLabel ?? "this quote";
+    if (!window.confirm(`Remove ${label} from your list?`)) return;
+
+    setDeletingId(id);
+    try {
+      const response = await fetch(`/api/quotes/${id}`, { method: "DELETE" });
+      if (!response.ok) return;
+      setRemovedIds((current) => new Set(current).add(id));
+      router.refresh();
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   if (!configured) {
     return (
@@ -130,7 +154,13 @@ export default function MonthView({
         ) : (
           <ul className="grid gap-2">
             {sortedQuotes.map((quote) => (
-              <QuoteRow key={quote.id} quote={quote} today={today} />
+              <QuoteRow
+                key={quote.id}
+                quote={quote}
+                today={today}
+                deleting={deletingId === quote.id}
+                onDelete={() => void removeQuote(quote.id)}
+              />
             ))}
           </ul>
         )}
@@ -178,19 +208,29 @@ function SummaryCard({
   );
 }
 
-function QuoteRow({ quote, today }: { quote: SavedQuote; today: string }) {
+function QuoteRow({
+  quote,
+  today,
+  deleting,
+  onDelete,
+}: {
+  quote: SavedQuote;
+  today: string;
+  deleting: boolean;
+  onDelete: () => void;
+}) {
   const due = followUpDue(quote, today);
   const tone = outcomeTone(quote.outcome);
 
   return (
-    <li>
+    <li
+      className={`flex items-stretch gap-1 rounded-2xl border transition-colors ${
+        due ? "border-warn/40 bg-warn/5" : "border-border bg-surface"
+      }`}
+    >
       <Link
         href={`/month/${quote.id}`}
-        className={`block rounded-2xl border p-4 transition-colors hover:bg-surface-2 ${
-          due
-            ? "border-warn/40 bg-warn/5"
-            : "border-border bg-surface"
-        }`}
+        className="min-w-0 flex-1 p-4 transition-colors hover:bg-surface-2/60"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -217,7 +257,37 @@ function QuoteRow({ quote, today }: { quote: SavedQuote; today: string }) {
           </div>
         </div>
       </Link>
+      <button
+        type="button"
+        aria-label={`Remove ${quote.customerLabel ?? "quote"}`}
+        title="Remove quote"
+        disabled={deleting}
+        onClick={onDelete}
+        className="shrink-0 self-stretch px-3 text-muted transition-colors hover:bg-accent-soft/40 hover:text-accent disabled:opacity-40"
+      >
+        <TrashIcon />
+      </button>
     </li>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      className="h-4.5 w-4.5"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      style={{ width: "1.125rem", height: "1.125rem" }}
+    >
+      <path
+        d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

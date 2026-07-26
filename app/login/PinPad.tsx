@@ -75,7 +75,7 @@ export default function PinPad() {
   }, [press]);
 
   return (
-    <div className="w-full max-w-xs">
+    <div className="mx-auto w-full max-w-xs">
       <div className="mb-10 text-center">
         <div className="mb-4 flex justify-center">
           <VerizonLogo size="lg" />

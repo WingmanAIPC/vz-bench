@@ -81,6 +81,30 @@ export default function QuoteDetail({
     });
   };
 
+  const removeQuote = async () => {
+    const label = quote.customerLabel ?? "this quote";
+    if (!window.confirm(`Remove ${label} from your list?`)) return;
+
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/quotes/${quote.id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        setError(payload.error ?? "Could not remove that quote.");
+        return;
+      }
+      router.push("/month");
+      router.refresh();
+    } catch {
+      setError("No connection.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="grid gap-5">
       <div className="overflow-hidden rounded-2xl border border-accent/25 bg-surface">
@@ -252,7 +276,20 @@ export default function QuoteDetail({
         </section>
       )}
 
-      {error && <p className="text-sm text-warn">{error}</p>}
+      <button
+        type="button"
+        onClick={() => void removeQuote()}
+        disabled={saving}
+        className="rounded-xl border border-accent/30 py-3.5 text-sm font-medium text-accent transition-colors hover:bg-accent-soft/40 disabled:opacity-50"
+      >
+        Remove quote
+      </button>
+
+      {error && (
+        <p className="text-sm text-warn" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
