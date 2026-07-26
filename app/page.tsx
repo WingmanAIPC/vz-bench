@@ -45,14 +45,15 @@ export default async function HomePage() {
 
       <div className="mt-8">
         <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted">
-          Coming next
+          Your pipeline
         </h2>
         <div className="grid gap-3">
-          <Soon
+          <Card
+            href="/month"
             title="My month"
-            detail="Units logged, estimated take-home, store board."
+            detail="Completed quotes, interaction tracking, estimated take-home."
+            primary
           />
-          <Soon title="Follow-ups" detail="Pipeline sorted by due date." />
         </div>
       </div>
     </AppShell>
@@ -99,14 +100,5 @@ function Card({
       </div>
       <p className="mt-1.5 text-sm leading-relaxed text-muted">{detail}</p>
     </Link>
-  );
-}
-
-function Soon({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border p-5 opacity-50">
-      <span className="text-lg font-semibold tracking-tight">{title}</span>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">{detail}</p>
-    </div>
   );
 }

@@ -4,8 +4,10 @@ import { INITIAL_STATE } from "@/lib/quote/state";
 import {
   type QuoteSnapshot,
   deleteQuote,
+  getQuote,
   listQuotes,
   saveQuote,
+  updateQuote,
 } from "@/lib/quotes/store";
 
 /**
@@ -34,10 +36,12 @@ function stubClient(result: { data?: unknown; error?: { message: string } }) {
   const chain = {
     insert: (...a: unknown[]) => record("insert", ...a),
     select: (...a: unknown[]) => record("select", ...a),
+    update: (...a: unknown[]) => record("update", ...a),
     eq: (...a: unknown[]) => record("eq", ...a),
     order: (...a: unknown[]) => record("order", ...a),
     delete: (...a: unknown[]) => record("delete", ...a),
     single: () => Promise.resolve(response),
+    maybeSingle: () => Promise.resolve(response),
     limit: (...a: unknown[]) => {
       record("limit", ...a);
       return Promise.resolve(response);
@@ -74,6 +78,9 @@ const row = {
   created_at: "2026-07-25T21:00:00Z",
   as_of: "2026-07-25",
   customer_label: "Dana",
+  outcome: "pending" as const,
+  phone: "5551234567",
+  follow_up_at: "2026-07-28",
   state: INITIAL_STATE,
   snapshot,
 };
@@ -102,6 +109,8 @@ describe("saveQuote", () => {
     if (!result.ok) return;
     expect(result.data.createdAt).toBe("2026-07-25T21:00:00Z");
     expect(result.data.customerLabel).toBe("Dana");
+    expect(result.data.outcome).toBe("pending");
+    expect(result.data.phone).toBe("5551234567");
     expect(result.data.snapshot.monthlyTotal).toBe(155);
   });
 
@@ -156,6 +165,29 @@ describe("listQuotes", () => {
     const order = calls.find((c) => c.method === "order");
     expect(order?.args[0]).toBe("created_at");
     expect((order?.args[1] as { ascending: boolean }).ascending).toBe(false);
+  });
+});
+
+describe("getQuote", () => {
+  it("scopes the lookup to the rep", async () => {
+    const { client, calls } = stubClient({ data: row });
+    await getQuote("jake", row.id, client);
+
+    const eqs = calls.filter((c) => c.method === "eq").map((c) => c.args);
+    expect(eqs).toContainEqual(["rep", "jake"]);
+    expect(eqs).toContainEqual(["id", row.id]);
+  });
+});
+
+describe("updateQuote", () => {
+  it("writes outcome and contact fields", async () => {
+    const updated = { ...row, outcome: "fulfilled" };
+    const { client, calls } = stubClient({ data: updated });
+
+    await updateQuote("jake", row.id, { outcome: "fulfilled" }, client);
+
+    const update = calls.find((c) => c.method === "update");
+    expect((update?.args[0] as Record<string, unknown>).outcome).toBe("fulfilled");
   });
 });
 

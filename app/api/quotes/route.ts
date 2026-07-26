@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentRep } from "@/lib/auth/server";
 import { listQuotes, saveQuote } from "@/lib/quotes/store";
-import { parseAsOf, parseQuoteState, parseSnapshot } from "@/lib/quotes/validate";
+import { parseAsOf, parsePhone, parseQuoteState, parseSnapshot } from "@/lib/quotes/validate";
 import { supabaseStatus, supabaseStatusMessage } from "@/lib/supabase/config";
 
 /**
@@ -48,6 +48,7 @@ export async function POST(request: Request) {
       typeof payload?.customerLabel === "string"
         ? payload.customerLabel.slice(0, 120)
         : undefined,
+    phone: parsePhone(payload?.phone) ?? undefined,
     state,
     snapshot,
   });

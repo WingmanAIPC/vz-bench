@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_STATE } from "@/lib/quote/state";
-import { parseAsOf, parseQuoteState, parseSnapshot } from "@/lib/quotes/validate";
+import {
+  parseAsOf,
+  parseFollowUpAt,
+  parseOutcome,
+  parsePhone,
+  parseQuoteState,
+  parseSnapshot,
+} from "@/lib/quotes/validate";
 
 describe("parseQuoteState", () => {
   it("round-trips a real state unchanged", () => {
@@ -144,5 +151,36 @@ describe("parseAsOf", () => {
     for (const bad of ["yesterday", "2026/07/25", "", null, 20260725]) {
       expect(parseAsOf(bad)).toBe(today);
     }
+  });
+});
+
+describe("parseOutcome", () => {
+  it("accepts known outcomes", () => {
+    expect(parseOutcome("fulfilled")).toBe("fulfilled");
+    expect(parseOutcome("never_came_back")).toBe("never_came_back");
+  });
+
+  it("rejects unknown values", () => {
+    expect(parseOutcome("sold")).toBeNull();
+    expect(parseOutcome(7)).toBeNull();
+  });
+});
+
+describe("parsePhone", () => {
+  it("keeps a plausible number", () => {
+    expect(parsePhone("(555) 123-4567")).toBe("(555) 123-4567");
+  });
+
+  it("rejects too few digits", () => {
+    expect(parsePhone("12345")).toBeNull();
+    expect(parsePhone("")).toBeNull();
+    expect(parsePhone(null)).toBeNull();
+  });
+});
+
+describe("parseFollowUpAt", () => {
+  it("accepts ISO dates and rejects junk", () => {
+    expect(parseFollowUpAt("2026-08-01")).toBe("2026-08-01");
+    expect(parseFollowUpAt("tomorrow")).toBeNull();
   });
 });
