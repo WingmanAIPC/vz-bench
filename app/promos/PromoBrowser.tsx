@@ -1,7 +1,30 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { GROUP_LABELS, GROUP_ORDER, type PromoGroup, type PromoView } from "@/lib/promoView";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  IconConnected,
+  IconNewLine,
+  IconRebate,
+  IconStandalone,
+  IconTrade,
+} from "@/components/NavIcons";
+import {
+  GROUP_LABELS,
+  GROUP_ORDER,
+  type PromoGroup,
+  type PromoView,
+} from "@/lib/promoView";
+import type { Channel } from "@/lib/engine/types";
+
+const GROUP_ICONS: Record<PromoGroup, ReactNode> = {
+  trade: <IconTrade />,
+  "new-line": <IconNewLine />,
+  "connected-device": <IconConnected />,
+  standalone: <IconStandalone />,
+  rebate: <IconRebate />,
+};
+
+const DEVICE_PREVIEW = 8;
 
 export default function PromoBrowser({
   promos,
@@ -10,6 +33,7 @@ export default function PromoBrowser({
   promos: PromoView[];
   asOf: string;
 }) {
+  const [channel, setChannel] = useState<Channel>("omni");
   const [query, setQuery] = useState("");
   const [showExpired, setShowExpired] = useState(false);
   const [endingOnly, setEndingOnly] = useState(false);
@@ -18,15 +42,16 @@ export default function PromoBrowser({
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return promos.filter((promo) => {
+      if (!promo.channels.includes(channel)) return false;
       if (promo.expired && !showExpired) return false;
       if (endingOnly && !promo.endingSoon) return false;
       if (needle && !promo.search.includes(needle)) return false;
       return true;
     });
-  }, [promos, query, showExpired, endingOnly]);
+  }, [promos, channel, query, showExpired, endingOnly]);
 
   const endingCount = promos.filter(
-    (p) => p.endingSoon && !p.expired,
+    (p) => p.endingSoon && !p.expired && p.channels.includes(channel),
   ).length;
 
   const grouped = useMemo(() => {
@@ -39,7 +64,9 @@ export default function PromoBrowser({
     return map;
   }, [visible]);
 
-  const expiredCount = promos.filter((p) => p.expired).length;
+  const expiredCount = promos.filter(
+    (p) => p.expired && p.channels.includes(channel),
+  ).length;
 
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -51,6 +78,23 @@ export default function PromoBrowser({
 
   return (
     <div>
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
+        {(["coreblue", "omni"] as Channel[]).map((option) => (
+          <button
+            key={option}
+            type="button"
+            onClick={() => setChannel(option)}
+            className={`rounded-lg py-2.5 text-sm font-medium transition-colors ${
+              channel === option
+                ? "bg-surface-2 text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            {option === "coreblue" ? "CoreBlue" : "Omni"}
+          </button>
+        ))}
+      </div>
+
       <input
         type="search"
         value={query}
@@ -76,7 +120,7 @@ export default function PromoBrowser({
 
       {visible.length === 0 && (
         <p className="py-10 text-center text-sm text-muted">
-          Nothing matches your filters.
+          Nothing matches in {channel === "coreblue" ? "CoreBlue" : "Omni"}.
         </p>
       )}
 
@@ -86,6 +130,7 @@ export default function PromoBrowser({
         return (
           <section key={group} className="mb-6">
             <h2 className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
+              <span className="text-muted/80">{GROUP_ICONS[group]}</span>
               {GROUP_LABELS[group]}
               <span className="text-border">·</span>
               <span className="normal-case tracking-normal">{list.length}</span>
@@ -129,11 +174,18 @@ function PromoCard({
   open: boolean;
   onToggle: () => void;
 }) {
+  const [showAllDevices, setShowAllDevices] = useState(false);
   const daysLeft = promo.effectiveThrough
     ? Math.round(
         (Date.parse(promo.effectiveThrough) - Date.parse(asOf)) / 86_400_000,
       )
     : null;
+
+  const deviceNames = promo.deviceNames;
+  const truncated =
+    !showAllDevices && deviceNames.length > DEVICE_PREVIEW
+      ? deviceNames.slice(0, DEVICE_PREVIEW)
+      : deviceNames;
 
   return (
     <div
@@ -171,7 +223,14 @@ function PromoCard({
             {promo.expired && ` · ended ${promo.effectiveThrough}`}
           </p>
         </div>
-        <span className="mt-1 shrink-0 text-muted">{open ? "−" : "+"}</span>
+        <span
+          className={`mt-1 shrink-0 text-muted transition-transform ${
+            open ? "rotate-45" : ""
+          }`}
+          aria-hidden
+        >
+          +
+        </span>
       </button>
 
       {open && (
@@ -184,14 +243,25 @@ function PromoCard({
             ))}
           </ul>
 
-          {promo.deviceNames.length > 0 && (
+          {deviceNames.length > 0 && (
             <div className="mt-3">
               <p className="mb-1 text-xs uppercase tracking-wider text-muted">
                 Eligible devices
               </p>
               <p className="text-sm leading-relaxed text-foreground">
-                {promo.deviceNames.join(" · ")}
+                {truncated.join(" · ")}
               </p>
+              {deviceNames.length > DEVICE_PREVIEW && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllDevices((v) => !v)}
+                  className="mt-1.5 text-sm text-muted underline-offset-2 hover:text-foreground hover:underline"
+                >
+                  {showAllDevices
+                    ? "Show fewer"
+                    : `Show all ${deviceNames.length} devices`}
+                </button>
+              )}
             </div>
           )}
 

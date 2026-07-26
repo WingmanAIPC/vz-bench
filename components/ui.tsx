@@ -3,12 +3,20 @@
 export function StepHeading({
   title,
   hint,
+  eyebrow,
 }: {
   title: string;
   hint?: string;
+  /** e.g. "Step 2 of 6 — Plan" */
+  eyebrow?: string;
 }) {
   return (
     <div className="mb-5">
+      {eyebrow && (
+        <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted">
+          {eyebrow}
+        </p>
+      )}
       <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
       {hint && <p className="mt-1 text-sm leading-relaxed text-muted">{hint}</p>}
     </div>

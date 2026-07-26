@@ -55,7 +55,7 @@ export default function SettingsForm({
           Withholding
         </h2>
         <p className="mb-3 text-sm leading-relaxed text-muted">
-          Used by the commission screen, which is not built yet.
+          Used by My month to estimate take-home on fulfilled quotes.
         </p>
 
         <div className="rounded-2xl border border-border bg-surface p-4">
@@ -74,6 +74,10 @@ export default function SettingsForm({
             onChange={(event) =>
               update({ withholdingRate: Number(event.target.value) / 100 })
             }
+            aria-label="Estimated withholding percent"
+            aria-valuemin={0}
+            aria-valuemax={50}
+            aria-valuenow={Math.round(settings.withholdingRate * 100)}
             className="w-full accent-[var(--accent)]"
           />
           <p className="mt-3 text-sm leading-relaxed text-muted">
@@ -122,8 +126,8 @@ export default function SettingsForm({
             <p className="mt-3 text-sm leading-relaxed text-warn">
               These rates are unconfirmed. A second figure set had tablet and
               watch at $20 each, which changes attach strategy a lot — at $5 a
-              watch is a rounding error, at $20 it is worth chasing. Nothing in
-              the app shows a payout until this is settled.
+              watch is a rounding error, at $20 it is worth chasing. My month
+              shows estimates and marks them unconfirmed until this is settled.
             </p>
           )}
         </div>
@@ -133,29 +137,38 @@ export default function SettingsForm({
         <h2 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted">
           Promos needing review
         </h2>
-        <p className="mb-3 text-sm leading-relaxed text-muted">
-          {needsReview.length} of the encoded offers came from a source that was
-          not fully legible.
-        </p>
-        <div className="grid gap-2">
-          {needsReview.map((promo) => (
-            <div
-              key={promo.id}
-              className="rounded-xl border border-border bg-surface px-4 py-3"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="text-sm font-medium">{promo.title}</span>
-                <span className="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-xs text-warn">
-                  {promo.valuesPending ? "no amounts" : "unverified"}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-muted">
-                OST {promo.ost}
-                {promo.source ? ` · ${promo.source}` : ""}
-              </p>
+        {needsReview.length === 0 ? (
+          <p className="text-sm leading-relaxed text-muted">
+            All encoded offers are verified. New ones that arrive from a blurry
+            source will show up here.
+          </p>
+        ) : (
+          <>
+            <p className="mb-3 text-sm leading-relaxed text-muted">
+              {needsReview.length} of the encoded offers came from a source that
+              was not fully legible.
+            </p>
+            <div className="grid gap-2">
+              {needsReview.map((promo) => (
+                <div
+                  key={promo.id}
+                  className="rounded-xl border border-border bg-surface px-4 py-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-sm font-medium">{promo.title}</span>
+                    <span className="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-xs text-warn">
+                      {promo.valuesPending ? "no amounts" : "unverified"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    OST {promo.ost}
+                    {promo.source ? ` · ${promo.source}` : ""}
+                  </p>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </section>
     </div>
   );

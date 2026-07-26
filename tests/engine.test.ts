@@ -243,16 +243,24 @@ describe("6. Pay Off Your Phone is gated and capped", () => {
 });
 
 describe("promos whose payout tables are not transcribed yet", () => {
-  it("still surface as eligible but never enter the total", () => {
+  it("no longer has any pending smartphone trade promos", () => {
     const result = runEngine(
-      ctx({ txnType: "upgrade", devices: [phone("galaxy-z-fold8-ultra", 1)] }),
+      ctx({
+        txnType: "new-account",
+        devices: [
+          {
+            key: "p:galaxy-z-flip8",
+            deviceId: "galaxy-z-flip8",
+            trade: { deviceId: "galaxy-s24-ultra" },
+          },
+        ],
+      }),
     );
-    const ids = stackIds(result);
-    expect(ids).toContain("tiered-trade-fold8-1100-upgrade");
-    expect(result.total).toBe(0);
-    expect(result.pending.map((p) => p.promo.id)).toContain(
-      "tiered-trade-fold8-1100-upgrade",
+    expect(result.pending).toHaveLength(0);
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-flip8-1100",
     );
+    expect(trade?.value.amountOff).toBe(1100);
   });
 });
 
@@ -278,6 +286,155 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     // this $415 gap is the case a rep cannot catch by eye.
     expect(resolveTradeTier("galaxy-s21", "tiered-830-iphone")).toBe(1);
     expect(resolveTradeTier("galaxy-s21", "tiered-1100-samsung")).toBe(2);
+  });
+
+  it("pays $1,100 Tier 1 on a port-in S26 Ultra", () => {
+    const result = runEngine(
+      ctx({
+        devices: [traded("galaxy-s26-ultra", "galaxy-s24-ultra")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-samsung-1100",
+    );
+    expect(trade?.value.amountOff).toBe(1100);
+    expect(result.pending).toHaveLength(0);
+  });
+
+  it("pays $450 Tier 2 on Plus regardless of port", () => {
+    const result = runEngine(
+      ctx({
+        planTier: "plus",
+        portIn: false,
+        devices: [traded("galaxy-z-fold7", "galaxy-s21")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-samsung-1100",
+    );
+    expect(trade?.value.amountOff).toBe(450);
+  });
+
+  it("caps Galaxy S26 at $900 Tier 1 on Ultimate without a port", () => {
+    const result = runEngine(
+      ctx({
+        portIn: false,
+        devices: [traded("galaxy-s26", "galaxy-s24-ultra")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-samsung-1100",
+    );
+    expect(trade?.value.amountOff).toBe(900);
+  });
+
+  it("pays $1,000 Tier 1 on a Pixel 10 Pro", () => {
+    const result = runEngine(
+      ctx({ devices: [traded("pixel-10-pro", "pixel-9-pro")] }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-android-1000",
+    );
+    expect(trade?.value.amountOff).toBe(1000);
+    expect(result.pending.map((p) => p.promo.id)).not.toContain(
+      "tiered-trade-android-1000",
+    );
+  });
+
+  it("pays $400 Tier 2 on a non-port Pixel 10 Ultimate", () => {
+    const result = runEngine(
+      ctx({
+        portIn: false,
+        devices: [traded("pixel-10", "galaxy-a10")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-android-1000",
+    );
+    expect(trade?.value.amountOff).toBe(400);
+  });
+
+  it("pays $1,100 Tier 1 on a Z Fold8 upgrade", () => {
+    const result = runEngine(
+      ctx({
+        txnType: "upgrade",
+        portIn: false,
+        devices: [traded("galaxy-z-fold8-ultra", "galaxy-s24-ultra")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-fold8-1100-upgrade",
+    );
+    expect(trade?.value.amountOff).toBe(1100);
+    expect(result.pending.map((p) => p.promo.id)).not.toContain(
+      "tiered-trade-fold8-1100-upgrade",
+    );
+  });
+
+  it("pays $1,200 GTI on a new-line Z Fold8 Ultimate", () => {
+    const result = runEngine(
+      ctx({
+        devices: [traded("galaxy-z-fold8-ultra", "galaxy-s24-ultra")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "fold8-1200-new-line",
+    );
+    expect(trade?.value.amountOff).toBe(1200);
+    expect(result.pending.map((p) => p.promo.id)).not.toContain(
+      "fold8-1200-new-line",
+    );
+  });
+
+  it("pays $900 Tier 1 on a Z Flip8 upgrade Ultimate", () => {
+    const result = runEngine(
+      ctx({
+        txnType: "upgrade",
+        devices: [traded("galaxy-z-flip8", "galaxy-s24-ultra")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-flip8-1100",
+    );
+    expect(trade?.value.amountOff).toBe(900);
+  });
+
+  it("pays $650 on a Tab S10+ with Plus", () => {
+    const result = runEngine(
+      ctx({
+        devices: [
+          {
+            key: "a:galaxy-tab-s10-plus",
+            deviceId: "galaxy-tab-s10-plus",
+            trade: { tier: 1 },
+          },
+        ],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "trade-android-tablet-650",
+    );
+    expect(trade?.promo.verified).toBe(true);
+    expect(trade?.value.amountOff).toBe(650);
+  });
+
+  it("pays $400 on a Watch8 Classic with Plus", () => {
+    const result = runEngine(
+      ctx({
+        devices: [
+          {
+            key: "a:galaxy-watch8-classic",
+            deviceId: "galaxy-watch8-classic",
+            trade: { tier: 1 },
+          },
+        ],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "trade-android-watch-450",
+    );
+    expect(trade?.promo.verified).toBe(true);
+    expect(trade?.value.amountOff).toBe(400);
   });
 
   it("pays an S21 FE as Tier 1 everywhere, unlike the S21", () => {
@@ -422,19 +579,22 @@ describe("payouts transcribed from the portal", () => {
     }
   });
 
-  it("pays more for a Watch8 Ultra than a Watch8 on Welcome", () => {
-    // Watch alone. Pair it with a handset and the S26's $900 no-trade credit
-    // correctly outbids the watch trade, which is a different test.
-    const on = (deviceId: string) =>
-      creditFor(
-        ctx({
-          planTier: "welcome",
-          devices: [{ ...attach(deviceId), trade: { tier: 2 } }],
-        }),
-        "trade-android-watch-450",
-      );
-    expect(on("galaxy-watch8")).toBe(250);
-    expect(on("galaxy-watch8-ultra")).toBe(350);
+  it("pays $250 on Welcome for every Watch8 trade-in promo device", () => {
+    for (const deviceId of [
+      "galaxy-watch8",
+      "galaxy-watch8-classic",
+      "galaxy-watch8-ultra",
+    ] as const) {
+      expect(
+        creditFor(
+          ctx({
+            planTier: "welcome",
+            devices: [{ ...attach(deviceId), trade: { tier: 2 } }],
+          }),
+          "trade-android-watch-450",
+        ),
+      ).toBe(250);
+    }
   });
 
   it("tells the rep not to take the watch trade when the attach pays more", () => {

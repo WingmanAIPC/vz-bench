@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import DeviceBadge from "@/components/DeviceBadge";
 import { Callout, StepHeading } from "@/components/ui";
 import { SIMPLICITY_FINANCING_TERMS } from "@/config/pricing";
 import { DEVICES, getDevice } from "@/data/devices";
@@ -114,9 +115,12 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
             className="rounded-2xl border border-border bg-surface p-4"
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold">{device.name}</p>
-                <p className="text-sm text-muted">{KIND_LABELS[device.kind]}</p>
+              <div className="flex min-w-0 items-start gap-3">
+                <DeviceBadge brand={device.brand} kind={device.kind} />
+                <div className="min-w-0">
+                  <p className="font-semibold">{device.name}</p>
+                  <p className="text-sm text-muted">{KIND_LABELS[device.kind]}</p>
+                </div>
               </div>
               <button
                 type="button"
@@ -246,9 +250,14 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
                           setQuery("");
                           setPicking(false);
                         }}
-                        className="rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2"
+                        className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2"
                       >
-                        {device.name}
+                        <DeviceBadge
+                          brand={device.brand}
+                          kind={device.kind}
+                          size="sm"
+                        />
+                        <span>{device.name}</span>
                       </button>
                     ))}
                   </div>

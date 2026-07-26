@@ -1,45 +1,72 @@
-import Link from "next/link";
 import AppShell from "@/components/AppShell";
+import NavCard from "@/components/NavCard";
+import {
+  IconPipeline,
+  IconPromo,
+  IconQuote,
+  IconSettings,
+} from "@/components/NavIcons";
 import { PROMOS } from "@/data/promos";
 import { currentRep } from "@/lib/auth/server";
 
 function endingSoonCount(): number {
   const today = new Date().toISOString().slice(0, 10);
   return PROMOS.filter(
-    (p) => (p.endingSoon || p.effectiveThrough) && (!p.effectiveThrough || p.effectiveThrough >= today),
+    (p) =>
+      (p.endingSoon || p.effectiveThrough) &&
+      (!p.effectiveThrough || p.effectiveThrough >= today),
   ).length;
-}
-
-function needsReviewCount(): number {
-  return PROMOS.filter((p) => !p.verified || p.valuesPending).length;
 }
 
 export default async function HomePage() {
   const rep = await currentRep();
   const ending = endingSoonCount();
-  const review = needsReviewCount();
 
   return (
     <AppShell title={rep ? `Hey, ${rep.name}` : "Verizon Bench"}>
+      <section className="relative mb-6 overflow-hidden rounded-2xl border border-accent/25 bg-surface">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(238,0,0,0.28),_transparent_55%),radial-gradient(ellipse_at_bottom_left,_rgba(238,0,0,0.12),_transparent_50%)]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,0.5)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.5)_1px,transparent_1px)] [background-size:22px_22px]"
+        />
+        <div className="relative px-5 py-6">
+          <p className="text-xs font-medium uppercase tracking-wider text-accent">
+            Verizon Bench
+          </p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight">
+            Quote what they actually qualify for
+          </h2>
+          <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted">
+            Six questions. Eligible promos only. Built for a phone in your pocket.
+          </p>
+        </div>
+      </section>
+
       <div className="grid gap-3">
-        <Card
+        <NavCard
           href="/quote"
           title="Start a quote"
           detail="Six questions. Only the promos that actually apply."
+          icon={<IconQuote />}
           primary
         />
-        <Card
+        <NavCard
           href="/promos"
           title="Promos"
-          detail="Filtered by channel, grouped by what they attach to."
+          detail="Browse by channel, grouped by what they attach to."
+          icon={<IconPromo />}
           badge={ending ? `${ending} ending soon` : undefined}
           badgeTone="warn"
         />
-        <Card
+        <NavCard
           href="/settings"
           title="Settings"
-          detail="Fill in the prices the promo guide does not carry."
-          badge={review ? `${review} need review` : undefined}
+          detail="Fees, withholding, and prices the promo guide does not carry."
+          icon={<IconSettings />}
         />
       </div>
 
@@ -48,57 +75,15 @@ export default async function HomePage() {
           Your pipeline
         </h2>
         <div className="grid gap-3">
-          <Card
+          <NavCard
             href="/month"
             title="My month"
             detail="Completed quotes, interaction tracking, estimated take-home."
+            icon={<IconPipeline />}
             primary
           />
         </div>
       </div>
     </AppShell>
-  );
-}
-
-function Card({
-  href,
-  title,
-  detail,
-  badge,
-  badgeTone = "muted",
-  primary,
-}: {
-  href: string;
-  title: string;
-  detail: string;
-  badge?: string;
-  badgeTone?: "muted" | "warn";
-  primary?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      className={`block rounded-2xl border p-5 transition-colors ${
-        primary
-          ? "border-accent/40 bg-accent-soft/40 hover:bg-accent-soft/60"
-          : "border-border bg-surface hover:bg-surface-2"
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-lg font-semibold tracking-tight">{title}</span>
-        {badge && (
-          <span
-            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
-              badgeTone === "warn"
-                ? "bg-warn/15 text-warn"
-                : "bg-surface-2 text-muted"
-            }`}
-          >
-            {badge}
-          </span>
-        )}
-      </div>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">{detail}</p>
-    </Link>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { runEngine } from "@/lib/engine";
 import { useQuoteDraft } from "@/lib/quote/draftStore";
 import { computeQuote, money } from "@/lib/quote/math";
@@ -13,6 +13,16 @@ import PlanStep from "./steps/PlanStep";
 import PromosStep from "./steps/PromosStep";
 import ResultStep from "./steps/ResultStep";
 import WhoStep from "./steps/WhoStep";
+
+function nextBlockedReason(
+  stepId: StepId,
+  deviceCount: number,
+): string | null {
+  if (stepId === "devices" && deviceCount === 0) {
+    return "Add at least one device before continuing.";
+  }
+  return null;
+}
 
 export default function QuoteWizard() {
   const router = useRouter();
@@ -27,6 +37,7 @@ export default function QuoteWizard() {
 
   const [state, dispatch] = useQuoteDraft();
   const { settings } = useSettings();
+  const [warn, setWarn] = useState<string | null>(null);
   const asOf = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const engine = useMemo(
     () => runEngine(toQuoteContext(state, asOf)),
@@ -39,7 +50,22 @@ export default function QuoteWizard() {
 
   const goto = (index: number) => {
     const target = STEPS[Math.min(STEPS.length - 1, Math.max(0, index))];
+    setWarn(null);
     router.push(`/quote?s=${target.id}`, { scroll: true });
+  };
+
+  const goNext = () => {
+    const blocked = nextBlockedReason(step.id, state.devices.length);
+    if (blocked) {
+      setWarn(blocked);
+      return;
+    }
+    goto(stepIndex + 1);
+  };
+
+  const startNew = () => {
+    dispatch({ type: "reset" });
+    router.push("/quote?s=who", { scroll: true });
   };
 
   const shared = { state, dispatch, engine, math, asOf };
@@ -47,40 +73,69 @@ export default function QuoteWizard() {
   return (
     <div className="pb-40">
       <ol className="mb-5 flex gap-1.5" aria-label="Progress">
-        {STEPS.map((s, index) => (
-          <li key={s.id} className="flex-1">
-            <button
-              type="button"
-              onClick={() => goto(index)}
-              className="w-full text-left"
-              aria-current={index === stepIndex ? "step" : undefined}
-            >
-              <span
-                className={`block h-1 rounded-full transition-colors ${
-                  index <= stepIndex ? "bg-accent" : "bg-border"
-                }`}
-              />
-              <span
-                className={`mt-1.5 block text-[11px] ${
-                  index === stepIndex ? "text-foreground" : "text-muted"
-                }`}
+        {STEPS.map((s, index) => {
+          const done = index < stepIndex;
+          const current = index === stepIndex;
+          return (
+            <li key={s.id} className="flex-1">
+              <button
+                type="button"
+                onClick={() => goto(index)}
+                className="w-full text-left"
+                aria-current={current ? "step" : undefined}
+                aria-label={`Step ${index + 1}: ${s.label}${done ? ", completed" : ""}`}
               >
-                {s.label}
-              </span>
-            </button>
-          </li>
-        ))}
+                <span className="relative block h-1.5 overflow-hidden rounded-full bg-border">
+                  <span
+                    className={`absolute inset-y-0 left-0 rounded-full transition-all ${
+                      done || current ? "bg-accent" : "bg-transparent"
+                    } ${done ? "w-full" : current ? "w-1/2" : "w-0"}`}
+                  />
+                </span>
+                <span
+                  className={`mt-1.5 flex items-center gap-1 text-[11px] ${
+                    current
+                      ? "font-medium text-foreground"
+                      : done
+                        ? "text-muted"
+                        : "text-muted/70"
+                  }`}
+                >
+                  {done && (
+                    <span className="text-good" aria-hidden>
+                      ✓
+                    </span>
+                  )}
+                  {s.label}
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
-      {step.id === "who" && <WhoStep {...shared} />}
-      {step.id === "plan" && <PlanStep {...shared} />}
-      {step.id === "devices" && <DevicesStep {...shared} />}
-      {step.id === "promos" && <PromosStep {...shared} />}
-      {step.id === "addons" && <AddonsStep {...shared} />}
-      {step.id === "result" && <ResultStep {...shared} />}
+      <p className="mb-4 text-xs font-medium uppercase tracking-wider text-muted">
+        Step {stepIndex + 1} of {STEPS.length} — {step.label}
+      </p>
+
+      <div key={step.id} className="step-fade">
+        {step.id === "who" && <WhoStep {...shared} />}
+        {step.id === "plan" && <PlanStep {...shared} />}
+        {step.id === "devices" && <DevicesStep {...shared} />}
+        {step.id === "promos" && <PromosStep {...shared} />}
+        {step.id === "addons" && <AddonsStep {...shared} />}
+        {step.id === "result" && (
+          <ResultStep {...shared} onStartNew={startNew} />
+        )}
+      </div>
 
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur">
         <div className="mx-auto w-full max-w-3xl px-4 py-3">
+          {warn && (
+            <p className="mb-2 text-sm text-warn" role="alert">
+              {warn}
+            </p>
+          )}
           <div className="mb-2.5 flex items-baseline justify-between gap-3 text-sm">
             <span className="text-muted">
               {state.lines} line{state.lines > 1 ? "s" : ""} ·{" "}
@@ -106,14 +161,23 @@ export default function QuoteWizard() {
             >
               Back
             </button>
-            <button
-              type="button"
-              onClick={() => goto(stepIndex + 1)}
-              disabled={stepIndex === STEPS.length - 1}
-              className="flex-1 rounded-xl bg-accent px-5 py-3.5 text-sm font-semibold text-white transition-opacity active:opacity-80 disabled:opacity-30"
-            >
-              {stepIndex === STEPS.length - 2 ? "See the numbers" : "Next"}
-            </button>
+            {stepIndex === STEPS.length - 1 ? (
+              <button
+                type="button"
+                onClick={startNew}
+                className="flex-1 rounded-xl border border-border px-5 py-3.5 text-sm font-semibold transition-colors active:bg-surface-2"
+              >
+                Start new quote
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={goNext}
+                className="flex-1 rounded-xl bg-accent px-5 py-3.5 text-sm font-semibold text-white transition-opacity active:opacity-80"
+              >
+                {stepIndex === STEPS.length - 2 ? "See the numbers" : "Next"}
+              </button>
+            )}
           </div>
         </div>
       </div>

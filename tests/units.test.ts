@@ -31,7 +31,9 @@ describe("estimateUnits", () => {
     const units = estimateUnits({
       ...INITIAL_STATE,
       txnType: "new-account",
-      devices: [{ key: "a", deviceId: "iphone-17", protect: false }],
+      devices: [
+        { key: "a", deviceId: "iphone-17", deviceMode: "finance", protect: false },
+      ],
     });
     expect(units.preTaxTotal).toBe(30);
     expect(units.lines[0].type).toBe("smartphone-new");
@@ -49,7 +51,9 @@ describe("estimateUnits", () => {
     const units = estimateUnits({
       ...INITIAL_STATE,
       txnType: "upgrade",
-      devices: [{ key: "a", deviceId: "iphone-17", protect: false }],
+      devices: [
+        { key: "a", deviceId: "iphone-17", deviceMode: "finance", protect: false },
+      ],
     });
     expect(units.preTaxTotal).toBe(10);
   });
@@ -61,7 +65,9 @@ describe("quotePreTax", () => {
     quote.state = {
       ...INITIAL_STATE,
       txnType: "aal",
-      devices: [{ key: "a", deviceId: "iphone-17", protect: false }],
+      devices: [
+        { key: "a", deviceId: "iphone-17", deviceMode: "finance", protect: false },
+      ],
     };
     expect(quotePreTax(quote)).toBe(30);
   });

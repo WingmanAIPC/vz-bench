@@ -1,4 +1,3 @@
-import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { currentRep } from "@/lib/auth/server";
 import { listQuotes } from "@/lib/quotes/store";

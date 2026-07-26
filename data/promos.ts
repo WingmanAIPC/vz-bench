@@ -353,7 +353,7 @@ export const PROMOS: Promo[] = [
       planTiers: ["simplicity"],
       deviceTags: ["galaxy-z-fold8"],
       notes: [
-        "Simplicity only. The app cannot price a Simplicity plan yet, so the credit is right but the monthly is not.",
+        "Simplicity only. Credit is applied on the Best Buy financing path; confirm Simplicity stackers (Better Deal, etc.) by hand — they are not loaded yet.",
         "Device payment over 12, 24, 36 or 48 months, or retail pricing.",
         "Upgrades need URC EA, TA, EC or UN.",
         "Stacks with Better Deal Closer, Better Deal Discount, Bring a Number and Switch & Save — all Simplicity offers, none of which are loaded yet.",
@@ -374,9 +374,8 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
-    source: "Portal photo, promo period 5/22-7/29",
-    verified: false,
-    valuesPending: true,
+    source: "Portal OST 409208, promo period 5/22-7/29",
+    verified: true,
     tags: ["trade"],
     exclusivityGroup: "smartphone",
     requires: {
@@ -397,10 +396,29 @@ export const PROMOS: Promo[] = [
         "Guaranteed Trade-In: any iPhone, Samsung, Google or Motorola smartphone including legacy models, or any other eligible Android device — damaged trade-in accepted.",
         "Device must be active on the customer's account for 60 days prior to trade-in.",
         "Not stackable with any no-trade or trade-in promotions.",
-        "Payout matrix not yet transcribed — confirm against OST 409208 before quoting.",
+        "Galaxy S26 pays $900 Tier 1 on Ultimate/Plus regardless of port; the rest of the lineup pays $1,100 Tier 1 on port.",
       ],
     },
-    value: () => null,
+    value: (ctx, tier) => {
+      if (!tier) return null;
+      const port = isPort(ctx);
+      const welcome = ctx.planTier === "welcome";
+      const plus = ctx.planTier === "plus";
+      const s26 = ctx.device.deviceId === "galaxy-s26";
+
+      if (tier === 1) {
+        if (s26) {
+          if (welcome) return BIC36(port ? 900 : 360);
+          return BIC36(900);
+        }
+        if (welcome) return BIC36(port ? 900 : 360);
+        return BIC36(port ? 1100 : 900);
+      }
+
+      if (plus) return BIC36(450);
+      if (welcome) return BIC36(port ? 300 : 180);
+      return BIC36(port ? 550 : 450);
+    },
   },
 
   {
@@ -411,13 +429,12 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
-    source: "Portal photo, promo period 4/2-7/29",
-    verified: false,
-    valuesPending: true,
+    source: "Portal OST 408433, promo period 4/2-7/29",
+    verified: true,
     tags: ["trade"],
     exclusivityGroup: "smartphone",
     requires: {
-      txnTypes: ["new-account", "aal", "upgrade"],
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
       planTiers: ["ultimate", "plus", "welcome"],
       deviceIds: [
         "pixel-10-pro",
@@ -434,10 +451,74 @@ export const PROMOS: Promo[] = [
       notes: [
         "Not stackable with any standalone smartphone offers.",
         "Device must be active on the customer's account for 60 days prior to trade-in.",
-        "Payout matrix not yet transcribed — confirm against OST 408433 before quoting.",
+        "Trade must be processed via vzw.com/trade-in.",
+        "Portal labels the buy device Moto Edge 2025; the catalogue entry is moto-edge-2026.",
       ],
     },
-    value: () => null,
+    value: (ctx, tier) => {
+      if (!tier) return null;
+      const port = isPort(ctx);
+      const welcome = ctx.planTier === "welcome";
+      const plus = ctx.planTier === "plus";
+      const id = ctx.device.deviceId;
+
+      if (
+        id === "pixel-10-pro" ||
+        id === "pixel-10-pro-fold" ||
+        id === "pixel-10-pro-xl"
+      ) {
+        if (tier === 1) {
+          if (welcome) return BIC36(port ? 600 : 360);
+          if (plus) return BIC36(800);
+          return BIC36(1000);
+        }
+        if (plus) return BIC36(400);
+        if (welcome) return BIC36(port ? 300 : 180);
+        return BIC36(500);
+      }
+
+      if (id === "pixel-10") {
+        if (tier === 1) {
+          if (welcome) return BIC36(port ? 600 : 360);
+          return BIC36(800);
+        }
+        if (plus) return BIC36(400);
+        if (welcome) return BIC36(port ? 300 : 180);
+        return BIC36(port ? 500 : 400);
+      }
+
+      if (id === "moto-razr-2026") {
+        if (tier === 1) {
+          if (welcome) return BIC36(port ? 600 : 360);
+          return BIC36(800);
+        }
+        if (plus) return BIC36(400);
+        if (welcome) return BIC36(port ? 300 : 180);
+        return BIC36(500);
+      }
+
+      if (id === "moto-razr-fifa") {
+        if (tier === 1) {
+          if (welcome) return BIC36(port ? 600 : 360);
+          return BIC36(600);
+        }
+        if (plus) return BIC36(400);
+        if (welcome) return BIC36(port ? 300 : 180);
+        return BIC36(port ? 500 : 400);
+      }
+
+      if (id === "moto-edge-2026") {
+        if (tier === 1) {
+          if (welcome) return BIC36(port ? 400 : 360);
+          return BIC36(400);
+        }
+        if (plus) return BIC36(400);
+        if (welcome) return BIC36(port ? 300 : 180);
+        return BIC36(400);
+      }
+
+      return null;
+    },
   },
 
   {
@@ -448,9 +529,8 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: false,
     effectiveThrough: "2026-08-12",
-    source: "Portal photo, promo period 7/22-8/12",
-    verified: false,
-    valuesPending: true,
+    source: "Portal OST 409917, promo period 7/22-8/12",
+    verified: true,
     tags: ["trade"],
     exclusivityGroup: "smartphone",
     requires: {
@@ -459,14 +539,21 @@ export const PROMOS: Promo[] = [
       deviceTags: ["galaxy-z-fold8"],
       tradeRequired: true,
       tradeTier: 2,
+      tier1List: "tiered-1100-samsung",
       notes: [
         "Account must be current — past-due balances disqualify.",
         "Limited to one trade-in device per eligible device purchase.",
         "Trade-in must be submitted within 60 days of order completion.",
-        "Payout matrix not yet transcribed — confirm against OST 409917 before quoting.",
+        "Not stackable with any standalone promotions.",
+        "Tier 1/Tier 2 trade-in lists match OST 409208 ($1,100 Samsung tiered trade).",
       ],
     },
-    value: () => null,
+    value: (_ctx, tier) => {
+      if (!tier) return null;
+      const welcome = _ctx.planTier === "welcome";
+      if (tier === 1) return BIC36(welcome ? 360 : 1100);
+      return BIC36(welcome ? 180 : 550);
+    },
   },
 
   {
@@ -477,9 +564,8 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: false,
     effectiveThrough: "2026-08-12",
-    source: "Portal photo, promo period 7/22-8/12",
-    verified: false,
-    valuesPending: true,
+    source: "Portal OST 409915, promo period 7/22-8/12",
+    verified: true,
     tags: ["trade", "gti"],
     exclusivityGroup: "smartphone",
     requires: {
@@ -490,11 +576,23 @@ export const PROMOS: Promo[] = [
       notes: [
         "Guaranteed trade-in — port-in not required.",
         "Not stackable with any standalone promotions.",
+        "Account must be current — past-due balances disqualify.",
         "Trade-in must be submitted within 60 days of order completion.",
-        "Payout matrix not yet transcribed — confirm against OST 409915 before quoting.",
+        "Same credit on Z Fold8 Ultra and Z Fold8; plan tier is the only variable.",
       ],
     },
-    value: () => null,
+    value: (ctx) => {
+      switch (ctx.planTier) {
+        case "ultimate":
+          return BIC36(1200);
+        case "plus":
+          return BIC36(900);
+        case "welcome":
+          return BIC36(600);
+        default:
+          return null;
+      }
+    },
   },
 
   {
@@ -506,24 +604,42 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: false,
     effectiveThrough: "2026-08-12",
-    source: "Portal photo, promo period 7/22-8/12 (Best Buy & Indirect Agents only)",
-    verified: false,
-    valuesPending: true,
+    source: "Portal OST 410005, promo period 7/22-8/12 (Best Buy & Indirect Agents only)",
+    verified: true,
     tags: ["trade"],
     exclusivityGroup: "smartphone",
     requires: {
-      txnTypes: ["new-account", "aal", "upgrade"],
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
       planTiers: ["ultimate", "plus", "welcome"],
       deviceTags: ["galaxy-z-flip8"],
       tradeRequired: true,
       tradeTier: 2,
+      tier1List: "tiered-1100-samsung",
       notes: [
         "Available in Best Buy and Indirect Agents only.",
         "Not stackable with any standalone promotions.",
-        "Payout matrix not yet transcribed — confirm against OST 410005 before quoting.",
+        "Account must be current — past-due balances disqualify.",
+        "Trade-in must be submitted within 60 days of order completion.",
+        "Ultimate and Welcome pay more on new lines than upgrades; Plus is flat.",
+        "Tier 1/Tier 2 trade-in lists match OST 409208 ($1,100 Samsung tiered trade).",
       ],
     },
-    value: () => null,
+    value: (ctx, tier) => {
+      if (!tier) return null;
+      const upgrade = ctx.txnType === "upgrade";
+      const welcome = ctx.planTier === "welcome";
+      const plus = ctx.planTier === "plus";
+
+      if (tier === 1) {
+        if (plus) return BIC36(900);
+        if (welcome) return BIC36(upgrade ? 360 : 600);
+        return BIC36(upgrade ? 900 : 1100);
+      }
+
+      if (plus) return BIC36(450);
+      if (welcome) return BIC36(upgrade ? 180 : 300);
+      return BIC36(upgrade ? 450 : 550);
+    },
   },
 
   // ────────────────────────────────────────────────────────────────────────
@@ -577,7 +693,7 @@ export const PROMOS: Promo[] = [
         "Trade tablet may be cellular or Wi-Fi only.",
         "DPP, full retail, or DFO.",
         "Damaged trade is not eligible.",
-        "OST 409182 is also printed on the Android tablet trade — confirm which offer it belongs to before quoting either.",
+        "Guide lists OST 409182 / Indirect 409183 for this iPad offer — portal doc 409182 is the Android tablet promo.",
       ],
     },
     value: (ctx) => BIC36(ctx.planTier === "welcome" ? 320 : 500),
@@ -591,8 +707,8 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
-    source: "Portal photo, promo period 7/1-7/29",
-    verified: false,
+    source: "Portal OST 409182, promo period 7/1-7/29",
+    verified: true,
     tags: ["trade"],
     exclusivityGroup: "tablet",
     requires: {
@@ -603,9 +719,11 @@ export const PROMOS: Promo[] = [
       notes: [
         "Tablet plan required, on a new connected line.",
         "Certified Pre-Owned tablets, watches and iPads are not eligible.",
+        "Not stackable with any other tablet offers.",
+        "Account must be current — past-due balances disqualify.",
         "One trade-in at promotional value per eligible device purchase.",
-        "Trade-in must be submitted within 60 days of the order completion date.",
-        "OST 409182 is also printed on the iPad tablet trade — confirm which offer it belongs to before quoting either.",
+        "Trade-in must be submitted within 30 days of order completion.",
+        "Portal confirms OST 409182 is this Android tablet offer (not the iPad trade).",
       ],
     },
     value: (ctx) => {
@@ -656,8 +774,8 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
-    source: "Portal photo, promo period 7/1-7/29",
-    verified: false,
+    source: "Portal OST 409396, promo period 7/1-7/29 (device update 7/22)",
+    verified: true,
     tags: ["trade"],
     exclusivityGroup: "watch",
     requires: {
@@ -667,8 +785,11 @@ export const PROMOS: Promo[] = [
       tradeRequired: true,
       notes: [
         "Watch plan required, on a new connected line.",
-        "Trade watch must be in good working condition.",
-        "The guide still calls this 'up to $450', but that was the Pixel Watch 4 line and it was struck from the table on 7/22. The most any watch pays now is $400.",
+        "Trade watch must be in good working condition — no credit otherwise.",
+        "Not stackable with any other watch promos.",
+        "Account must be current — past-due balances disqualify.",
+        "Trade-in must be active on the account for 60 days prior to purchase.",
+        "Portal header still says up to $450; Watch6/Pixel Watch lines struck through 7/22. Buy devices are now Watch8 family; max Plus-tier credit is $400.",
       ],
     },
     value: (ctx) => {
@@ -679,7 +800,7 @@ export const PROMOS: Promo[] = [
         case "galaxy-watch8-classic":
           return BIC36(welcome ? 250 : 400);
         case "galaxy-watch8-ultra":
-          return BIC36(welcome ? 350 : 400);
+          return BIC36(welcome ? 250 : 400);
         default:
           return null;
       }

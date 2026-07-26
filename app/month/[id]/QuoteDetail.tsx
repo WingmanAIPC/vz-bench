@@ -83,42 +83,62 @@ export default function QuoteDetail({
 
   return (
     <div className="grid gap-5">
-      <div className="rounded-2xl border border-border bg-surface p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted">{formatDate(quote.createdAt)}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">
-              {money(quote.snapshot.monthlyTotal)}
-              <span className="text-base font-normal text-muted">/mo</span>
-            </p>
+      <div className="overflow-hidden rounded-2xl border border-accent/25 bg-surface">
+        <div className="border-b border-border bg-[radial-gradient(ellipse_at_top_right,_rgba(238,0,0,0.16),_transparent_55%)] px-5 py-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted">
+                Frozen quote · {formatDate(quote.createdAt)}
+              </p>
+              <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">
+                {money(quote.snapshot.monthlyTotal)}
+                <span className="text-base font-normal text-muted">/mo</span>
+              </p>
+              {quote.snapshot.savingsMonthly > 0 && (
+                <p className="mt-1 text-sm text-good">
+                  Saving {money(quote.snapshot.savingsMonthly)}/mo
+                </p>
+              )}
+            </div>
+            <OutcomeBadge
+              outcome={quote.outcome}
+              tone={
+                quote.outcome === "fulfilled"
+                  ? "good"
+                  : quote.outcome === "never_came_back" ||
+                      quote.outcome === "lost"
+                    ? "warn"
+                    : quote.outcome === "pending"
+                      ? "muted"
+                      : "accent"
+              }
+            />
           </div>
-          <OutcomeBadge outcome={quote.outcome} tone={
-            quote.outcome === "fulfilled"
-              ? "good"
-              : quote.outcome === "never_came_back" || quote.outcome === "lost"
-                ? "warn"
-                : quote.outcome === "pending"
-                  ? "muted"
-                  : "accent"
-          } />
         </div>
-        <div className="mt-4 grid gap-2 border-t border-border pt-4 text-sm">
-          <Row label="Plan" value={quote.snapshot.planLabel} />
-          <Row
-            label="Lines"
-            value={String(quote.snapshot.lines)}
-          />
+        <div className="grid gap-0 px-5 py-1 text-sm">
+          <ReceiptRow label="Plan" value={quote.snapshot.planLabel} />
+          <ReceiptRow label="Lines" value={String(quote.snapshot.lines)} />
           {quote.snapshot.deviceNames.length > 0 && (
-            <Row label="Devices" value={quote.snapshot.deviceNames.join(", ")} />
+            <ReceiptRow
+              label="Devices"
+              value={quote.snapshot.deviceNames.join(", ")}
+            />
           )}
-          <Row
+          <ReceiptRow
             label="First bill"
             value={`${money(quote.snapshot.firstBillLow)}–${money(quote.snapshot.firstBillHigh)}`}
           />
           {quote.snapshot.promoTotal > 0 && (
-            <Row
+            <ReceiptRow
               label="Promotions"
               value={money(quote.snapshot.promoTotal)}
+              emphasize
+            />
+          )}
+          {quote.snapshot.savingsAnnual > 0 && (
+            <ReceiptRow
+              label="Annual savings"
+              value={money(quote.snapshot.savingsAnnual)}
             />
           )}
         </div>
@@ -237,11 +257,25 @@ export default function QuoteDetail({
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function ReceiptRow({
+  label,
+  value,
+  emphasize,
+}: {
+  label: string;
+  value: string;
+  emphasize?: boolean;
+}) {
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex justify-between gap-3 border-b border-border/70 py-3 last:border-0">
       <span className="text-muted">{label}</span>
-      <span className="text-right">{value}</span>
+      <span
+        className={`max-w-[60%] text-right tabular-nums ${
+          emphasize ? "font-medium text-good" : ""
+        }`}
+      >
+        {value}
+      </span>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { PLAN_LABELS } from "@/config/pricing";
 import { getDevice } from "@/data/devices";
@@ -11,7 +12,7 @@ type Phase =
   | { kind: "idle" }
   | { kind: "naming" }
   | { kind: "saving" }
-  | { kind: "saved" }
+  | { kind: "saved"; id: string }
   | { kind: "error"; message: string };
 
 /**
@@ -39,7 +40,10 @@ export default function SaveQuote({
   const save = async () => {
     const trimmed = label.trim();
     if (!trimmed) {
-      setPhase({ kind: "error", message: "Add a name so you can find this quote later." });
+      setPhase({
+        kind: "error",
+        message: "Add a name so you can find this quote later.",
+      });
       return;
     }
 
@@ -81,7 +85,9 @@ export default function SaveQuote({
         return;
       }
 
-      setPhase({ kind: "saved" });
+      const body = await response.json().catch(() => ({}));
+      const id = typeof body?.quote?.id === "string" ? body.quote.id : "";
+      setPhase({ kind: "saved", id });
     } catch {
       setPhase({
         kind: "error",
@@ -92,9 +98,33 @@ export default function SaveQuote({
 
   if (phase.kind === "saved") {
     return (
-      <div className="rounded-xl border border-good/30 bg-good/10 p-3.5 text-sm text-good">
-        Completed for &ldquo;{label.trim()}&rdquo;. Find it under My month on the
-        home screen.
+      <div className="grid gap-3 rounded-xl border border-good/30 bg-good/10 p-4">
+        <p className="text-sm text-good">
+          Completed for &ldquo;{label.trim()}&rdquo;.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {phase.id ? (
+            <Link
+              href={`/month/${phase.id}`}
+              className="rounded-lg bg-good px-3.5 py-2 text-sm font-medium text-background"
+            >
+              View in My month
+            </Link>
+          ) : (
+            <Link
+              href="/month"
+              className="rounded-lg bg-good px-3.5 py-2 text-sm font-medium text-background"
+            >
+              Open My month
+            </Link>
+          )}
+          <Link
+            href="/month"
+            className="rounded-lg border border-good/40 px-3.5 py-2 text-sm font-medium text-good"
+          >
+            Pipeline
+          </Link>
+        </div>
       </div>
     );
   }
@@ -159,7 +189,9 @@ export default function SaveQuote({
         Complete quote
       </button>
       {phase.kind === "error" && (
-        <p className="text-sm text-warn">{phase.message}</p>
+        <p className="text-sm text-warn" role="alert">
+          {phase.message}
+        </p>
       )}
     </div>
   );

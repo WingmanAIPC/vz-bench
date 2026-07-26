@@ -35,10 +35,13 @@ npm run build
 Everything works without Supabase. Quotes just live in the tab, and Settings
 says so.
 
-To turn saved quotes on, run `supabase/migrations/20260725210000_saved_quotes.sql`
-in the SQL editor and set `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Then
-`/settings` will report the connection and how many quotes are stored, and
-`GET /api/health/supabase` gives the same answer as JSON.
+To turn saved quotes on, run both migrations in the SQL editor —
+`supabase/migrations/20260725210000_saved_quotes.sql` then
+`supabase/migrations/20260726040000_quote_tracking.sql` — and set
+`SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Then `/settings` will report the
+connection and how many quotes are stored, and `GET /api/health/supabase`
+gives the same answer as JSON. The second migration adds outcome, phone, and
+follow-up fields used by My month.
 
 **It has to be the secret key** (`sb_secret_…`), not the publishable one, and it
 must not carry a `NEXT_PUBLIC_` prefix. The reason is worth understanding rather
@@ -179,9 +182,12 @@ Two honesty flags exist so the app never invents money:
 Where a table prints both a discount and the resulting "as low as $X/mo", the
 two constrain each other: the discount plus 36 of those payments is the retail
 price. Reading a value off two plan columns and getting the same retail both
-times is what separates a transcription from a guess, and it is why the iPhone
-and Samsung tables are marked verified while the watch tables are not. It also
-gives `data/devices.ts` its retail prices, which prefill the device step.
+times is what separates a transcription from a guess. It also gives
+`data/devices.ts` its retail prices, which prefill the device step.
+
+Smartphone tiered trades (including Samsung, Android, Fold8, and Flip8), tablet
+trades, and watch trades are transcribed from the 7/23 guide and portal OST
+pages and marked verified.
 
 ## Where the non-promo pricing comes from
 
@@ -212,35 +218,29 @@ Selecting Total surfaces the caveat that the coverage dies with the membership.
 Anything below is either a placeholder or unread. `/settings` lists it and lets
 a rep replace it; every quote tape footnotes it.
 
-- **Samsung and Android tiered-trade payouts.** Five offers (OSTs 409208,
-  408433, 409917, 409915, 410005) have eligibility and Tier 1 lists encoded but
-  no dollar amounts. They came from photographs of a monitor; the Tier 1 device
-  lists are legible, the payout tables are not — only the Ultimate column
-  survives, and plan tier is exactly what drives the payout. Fixing this needs a
-  screenshot taken on the machine rather than a photo of the screen, or the PDF
-  pages themselves.
-- **OST 409182.** Printed on both the iPad tablet trade and the Android tablet
-  trade. One of the two is a misread; both carry a note until it is settled, and
-  a test enforces that any shared OST is flagged rather than silently duplicated.
+- **OST 409182.** Printed on both the iPad tablet trade (guide) and the Android
+  tablet trade (portal). The portal confirms 409182 for Android tablets; the
+  iPad offer still carries Indirect 409183. Both records keep a note, and a test
+  enforces that any shared OST is flagged rather than silently duplicated.
 - **AppleCare+ on older iPhones and on iPads and watches.** The worksheet prices
   AppleCare+ for the iPhone 17 family only. An older iPhone is priced at the
   nearest tier and the add-ons step says the price is assumed; iPads and watches
   fall to a Geek Squad price band instead.
 - **Activation and upgrade fees.** Assumed at $40.
 - **Commission rates.** Two conflicting sets were supplied. `config/comp.ts`
-  uses one and shows nothing to anyone until that is settled.
+  uses one; My month shows estimates and marks them unconfirmed until settled.
 - **Channel differences.** Pay Off Your Phone and the BYOD upgrade appear in the
-  Omni view of the 7/23 guide but not the CoreBlue one. Encoded that way; worth
-  confirming it is a real channel restriction rather than a filtered export.
+  Omni view of the 7/23 guide but not the CoreBlue one. Encoded that way; the
+  quote wizard and promo browser let you pick the channel.
 
 ## Layout
 
 ```
-app/            screens — login, home, /promos, /quote wizard, /settings
+app/            screens — login, home, /promos, /quote wizard, /settings, /month
 lib/engine/     eligibility, conflict resolution, near misses
 lib/quote/      wizard state, draft persistence, quote math
 lib/auth/       PIN check, jose session, rate limiting
 data/           promos, the buy catalogue, and per-offer Tier 1 trade lists
 config/         plan pricing, perks, fees, commission
-tests/          the six conflict cases, as acceptance criteria
+tests/          engine conflicts, pricing, quotes, store, units
 ```

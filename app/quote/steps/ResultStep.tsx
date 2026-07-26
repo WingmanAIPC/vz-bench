@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import Toast from "@/components/Toast";
 import { StepHeading } from "@/components/ui";
 import { PERKS, PLAN_LABELS } from "@/config/pricing";
 import { MEMBERSHIPS } from "@/config/protection";
@@ -28,8 +29,15 @@ function deviceModeLabel(entry: QuoteDeviceState): string {
   return "";
 }
 
-export default function ResultStep({ state, engine, math, asOf }: StepProps) {
-  const [copied, setCopied] = useState(false);
+export default function ResultStep({
+  state,
+  engine,
+  math,
+  asOf,
+  onStartNew,
+}: StepProps & { onStartNew?: () => void }) {
+  const [showCopied, setShowCopied] = useState(false);
+  const dismissToast = useCallback(() => setShowCopied(false), []);
 
   const tape = useMemo(
     () => buildTape(state, engine, math),
@@ -39,10 +47,9 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(tape);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setShowCopied(true);
     } catch {
-      setCopied(false);
+      setShowCopied(false);
     }
   };
 
@@ -308,10 +315,22 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
         onClick={copy}
         className="rounded-xl border border-border py-3.5 text-sm font-medium transition-colors active:bg-surface-2"
       >
-        {copied ? "Copied" : "Copy as text"}
+        Copy as text
       </button>
 
       <SaveQuote state={state} engine={engine} math={math} asOf={asOf} />
+
+      {onStartNew && (
+        <button
+          type="button"
+          onClick={onStartNew}
+          className="rounded-xl border border-dashed border-border py-3.5 text-sm font-medium text-muted transition-colors hover:text-foreground"
+        >
+          Start new quote
+        </button>
+      )}
+
+      {showCopied && <Toast message="Copied to clipboard" onDismiss={dismissToast} />}
     </div>
   );
 }

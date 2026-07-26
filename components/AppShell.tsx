@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { currentRep } from "@/lib/auth/server";
+import StickyHeader from "@/components/StickyHeader";
 import VerizonLogo from "@/components/VerizonLogo";
 
 export default async function AppShell({
@@ -17,7 +18,7 @@ export default async function AppShell({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="safe-top sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
+      <StickyHeader>
         <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-3">
           {back ? (
             <Link
@@ -47,7 +48,7 @@ export default async function AppShell({
             </form>
           )}
         </div>
-      </header>
+      </StickyHeader>
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5">{children}</main>
     </div>

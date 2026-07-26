@@ -9,7 +9,7 @@ import {
   Toggle,
 } from "@/components/ui";
 import { CARRIERS } from "@/config/pricing";
-import type { TxnType } from "@/lib/engine/types";
+import type { Channel, TxnType } from "@/lib/engine/types";
 import type { StepProps } from "@/lib/quote/stepProps";
 
 const TXN_OPTIONS: { id: TxnType; title: string; detail: string }[] = [
@@ -35,10 +35,51 @@ const TXN_OPTIONS: { id: TxnType; title: string; detail: string }[] = [
   },
 ];
 
+const CHANNELS: { id: Channel; title: string; detail: string }[] = [
+  {
+    id: "omni",
+    title: "Omni",
+    detail: "Best Buy Omni NR — includes Omni-only offers like Pay Off Your Phone.",
+  },
+  {
+    id: "coreblue",
+    title: "CoreBlue",
+    detail: "Core Blue POS — omits Omni-only offers from the quote.",
+  },
+];
+
 export default function WhoStep({ state, dispatch }: StepProps) {
   return (
     <div className="grid gap-3">
       <StepHeading title="Who is this for?" />
+
+      <div>
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
+          Channel
+        </p>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
+          {CHANNELS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() =>
+                dispatch({ type: "set", patch: { channel: option.id } })
+              }
+              aria-pressed={state.channel === option.id}
+              className={`rounded-lg py-2.5 text-sm font-medium transition-colors ${
+                state.channel === option.id
+                  ? "bg-surface-2 text-foreground"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              {option.title}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-muted">
+          {CHANNELS.find((c) => c.id === state.channel)?.detail}
+        </p>
+      </div>
 
       {TXN_OPTIONS.map((option) => (
         <Choice

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { IconQuote } from "@/components/NavIcons";
 import { COMP_RATES_CONFIRMED } from "@/config/comp";
 import { money } from "@/lib/quote/math";
 import {
@@ -58,6 +59,13 @@ export default function MonthView({
       q.outcome !== "never_came_back",
   );
 
+  const sortedQuotes = [...quotes].sort((a, b) => {
+    const aDue = followUpDue(a, today) ? 0 : 1;
+    const bDue = followUpDue(b, today) ? 0 : 1;
+    if (aDue !== bDue) return aDue - bDue;
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  });
+
   if (!configured) {
     return (
       <p className="text-sm leading-relaxed text-muted">
@@ -88,20 +96,24 @@ export default function MonthView({
       </section>
 
       {followUpsDue.length > 0 && (
-        <section className="rounded-2xl border border-warn/30 bg-warn/5 p-4">
-          <p className="text-sm font-medium text-warn">
+        <section className="rounded-2xl border-2 border-warn/50 bg-warn/10 p-4 shadow-[0_0_0_1px_rgba(240,180,41,0.12)]">
+          <p className="text-sm font-semibold text-warn">
             {followUpsDue.length} follow-up{followUpsDue.length > 1 ? "s" : ""}{" "}
             due
           </p>
-          <ul className="mt-2 grid gap-1">
-            {followUpsDue.slice(0, 3).map((q) => (
+          <ul className="mt-2 grid gap-1.5">
+            {followUpsDue.slice(0, 5).map((q) => (
               <li key={q.id}>
                 <Link
                   href={`/month/${q.id}`}
-                  className="text-sm text-foreground underline-offset-2 hover:underline"
+                  className="flex items-center justify-between gap-3 rounded-xl bg-background/40 px-3 py-2 text-sm transition-colors hover:bg-background/70"
                 >
-                  {q.customerLabel ?? "Unnamed"} — due{" "}
-                  {formatDate(q.followUpAt!)}
+                  <span className="font-medium text-foreground">
+                    {q.customerLabel ?? "Unnamed"}
+                  </span>
+                  <span className="shrink-0 text-warn">
+                    due {formatDate(q.followUpAt!)}
+                  </span>
                 </Link>
               </li>
             ))}
@@ -114,18 +126,36 @@ export default function MonthView({
           Completed quotes
         </h2>
         {quotes.length === 0 ? (
-          <p className="text-sm leading-relaxed text-muted">
-            No completed quotes yet. Finish a quote and tap Complete quote on
-            the results screen.
-          </p>
+          <EmptyPipeline />
         ) : (
           <ul className="grid gap-2">
-            {quotes.map((quote) => (
+            {sortedQuotes.map((quote) => (
               <QuoteRow key={quote.id} quote={quote} today={today} />
             ))}
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+function EmptyPipeline() {
+  return (
+    <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-surface/60 px-6 py-10 text-center">
+      <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+        <IconQuote className="h-7 w-7" />
+      </span>
+      <p className="font-semibold tracking-tight">No completed quotes yet</p>
+      <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
+        Finish a quote and tap Complete quote on the results screen. It will
+        land here for follow-up and commission tracking.
+      </p>
+      <Link
+        href="/quote"
+        className="mt-5 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white"
+      >
+        Start a quote
+      </Link>
     </div>
   );
 }
@@ -156,7 +186,11 @@ function QuoteRow({ quote, today }: { quote: SavedQuote; today: string }) {
     <li>
       <Link
         href={`/month/${quote.id}`}
-        className="block rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-2"
+        className={`block rounded-2xl border p-4 transition-colors hover:bg-surface-2 ${
+          due
+            ? "border-warn/40 bg-warn/5"
+            : "border-border bg-surface"
+        }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -176,8 +210,8 @@ function QuoteRow({ quote, today }: { quote: SavedQuote; today: string }) {
           <div className="flex shrink-0 flex-col items-end gap-1">
             <OutcomeBadge outcome={quote.outcome} tone={tone} />
             {due && (
-              <span className="rounded-full bg-warn/15 px-2 py-0.5 text-xs font-medium text-warn">
-                Follow up
+              <span className="rounded-full bg-warn/20 px-2 py-0.5 text-xs font-semibold text-warn">
+                Follow up due
               </span>
             )}
           </div>
