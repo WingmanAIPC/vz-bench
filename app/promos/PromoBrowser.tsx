@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { GROUP_LABELS, GROUP_ORDER, type PromoGroup, type PromoView } from "@/lib/promoView";
-import type { Channel } from "@/lib/engine/types";
 
 export default function PromoBrowser({
   promos,
@@ -11,7 +10,6 @@ export default function PromoBrowser({
   promos: PromoView[];
   asOf: string;
 }) {
-  const [channel, setChannel] = useState<Channel>("omni");
   const [query, setQuery] = useState("");
   const [showExpired, setShowExpired] = useState(false);
   const [endingOnly, setEndingOnly] = useState(false);
@@ -20,16 +18,15 @@ export default function PromoBrowser({
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return promos.filter((promo) => {
-      if (!promo.channels.includes(channel)) return false;
       if (promo.expired && !showExpired) return false;
       if (endingOnly && !promo.endingSoon) return false;
       if (needle && !promo.search.includes(needle)) return false;
       return true;
     });
-  }, [promos, channel, query, showExpired, endingOnly]);
+  }, [promos, query, showExpired, endingOnly]);
 
   const endingCount = promos.filter(
-    (p) => p.endingSoon && !p.expired && p.channels.includes(channel),
+    (p) => p.endingSoon && !p.expired,
   ).length;
 
   const grouped = useMemo(() => {
@@ -42,9 +39,7 @@ export default function PromoBrowser({
     return map;
   }, [visible]);
 
-  const expiredCount = promos.filter(
-    (p) => p.expired && p.channels.includes(channel),
-  ).length;
+  const expiredCount = promos.filter((p) => p.expired).length;
 
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -56,23 +51,6 @@ export default function PromoBrowser({
 
   return (
     <div>
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
-        {(["coreblue", "omni"] as Channel[]).map((option) => (
-          <button
-            key={option}
-            type="button"
-            onClick={() => setChannel(option)}
-            className={`rounded-lg py-2.5 text-sm font-medium transition-colors ${
-              channel === option
-                ? "bg-surface-2 text-foreground"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            {option === "coreblue" ? "CoreBlue" : "Omni"}
-          </button>
-        ))}
-      </div>
-
       <input
         type="search"
         value={query}
@@ -98,7 +76,7 @@ export default function PromoBrowser({
 
       {visible.length === 0 && (
         <p className="py-10 text-center text-sm text-muted">
-          Nothing matches in {channel === "coreblue" ? "CoreBlue" : "Omni"}.
+          Nothing matches your filters.
         </p>
       )}
 
