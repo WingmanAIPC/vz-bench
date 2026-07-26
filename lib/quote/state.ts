@@ -8,9 +8,13 @@ import type {
   TxnType,
 } from "@/lib/engine/types";
 
+export type DeviceMode = "keep-current" | "finance" | "outright";
+
 export interface QuoteDeviceState {
   key: string;
   deviceId: string;
+  /** Keep their current phone, finance a new one, or pay outright at Best Buy. */
+  deviceMode: DeviceMode;
   /** What they're trading, from the trade catalogue. Resolves tier per offer. */
   tradeDeviceId?: string;
   /** Fallback for a phone not in the catalogue. Ignored when tradeDeviceId is set. */
@@ -38,6 +42,10 @@ export interface QuoteState {
   membership: "none" | "plus" | "total";
   /** Simplicity-only discounts, by id. */
   simplicityDiscounts: string[];
+  /** Rep confirmed the customer uploaded their previous carrier bill. */
+  simplicityBillUploaded: boolean;
+  /** Best Buy financing term for Simplicity handset payments. */
+  simplicityFinancingMonths: 12 | 24 | 36 | 48;
   /** Home internet tier id, or none. */
   homeInternet: string;
   /** "promoId::index" for each hand-checked condition. */
@@ -56,6 +64,8 @@ export const INITIAL_STATE: QuoteState = {
   protectionLevel: "complete",
   membership: "none",
   simplicityDiscounts: [],
+  simplicityBillUploaded: false,
+  simplicityFinancingMonths: 36,
   homeInternet: "",
   checkedNotes: [],
 };
@@ -83,6 +93,7 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
           {
             key: `${action.deviceId}-${Date.now().toString(36)}`,
             deviceId: action.deviceId,
+            deviceMode: state.txnType === "byod" ? "keep-current" : "finance",
             // Prefilled from the catalogue where we could derive it. The rep
             // can overwrite it, and the result step says which ones are guesses.
             retail: getDevice(action.deviceId)?.retail,

@@ -9,6 +9,7 @@ import {
   planPrice,
   simplicityDeviceTier,
   simplicityPerLine,
+  simplicityQualifiesForReducedRate,
 } from "@/config/pricing";
 import {
   MEMBERSHIPS,
@@ -30,19 +31,27 @@ describe("Simplicity", () => {
     }
   });
 
-  it("charges $30/line for new accounts switching to Verizon", () => {
-    expect(simplicityPerLine([], "new-account")).toBe(
+  it("charges $30/line with port-in or uploaded bill", () => {
+    expect(simplicityPerLine([], true, false)).toBe(
       SIMPLICITY_NEW_ACCOUNT_PER_LINE,
     );
-    expect(simplicityPerLine(["those-who-serve"], "new-account")).toBe(27);
+    expect(simplicityPerLine([], false, true)).toBe(
+      SIMPLICITY_NEW_ACCOUNT_PER_LINE,
+    );
+    expect(simplicityPerLine(["those-who-serve"], true, false)).toBe(27);
   });
 
-  it("charges $45/line for existing customers switching from myPlan", () => {
-    expect(simplicityPerLine([], "aal")).toBe(SIMPLICITY_MYPLAN_SWITCH_PER_LINE);
-    expect(simplicityPerLine([], "upgrade")).toBe(
+  it("charges $45/line without port-in or uploaded bill", () => {
+    expect(simplicityPerLine([], false, false)).toBe(
       SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
     );
-    expect(simplicityPerLine(["those-who-serve"], "aal")).toBe(40.5);
+    expect(simplicityPerLine(["those-who-serve"], false, false)).toBe(40.5);
+  });
+
+  it("qualifies for reduced rate when porting or bill uploaded", () => {
+    expect(simplicityQualifiesForReducedRate(true, false)).toBe(true);
+    expect(simplicityQualifiesForReducedRate(false, true)).toBe(true);
+    expect(simplicityQualifiesForReducedRate(false, false)).toBe(false);
   });
 
   it("puts an $830 phone in Plus and a $1,200 phone in Pro", () => {
@@ -163,11 +172,11 @@ describe("the quote tape", () => {
     ...patch,
   });
 
-  it("prices a new-account Simplicity quote at $30/line", () => {
+  it("prices Simplicity at $30/line with port-in", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
-        txnType: "new-account",
+        portIn: true,
         lines: 3,
       }),
       emptyEngine,
@@ -175,13 +184,29 @@ describe("the quote tape", () => {
     expect(math.planPerLine).toBe(30);
     expect(math.planTotal).toBe(90);
     expect(math.simplicityDiscountMonthly).toBe(0);
+    expect(math.verizonMonthlyTotal).toBe(90);
   });
 
-  it("prices an existing-customer Simplicity quote at $45/line", () => {
+  it("prices Simplicity at $30/line with uploaded bill", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
-        txnType: "aal",
+        portIn: false,
+        simplicityBillUploaded: true,
+        lines: 2,
+      }),
+      emptyEngine,
+    );
+    expect(math.planPerLine).toBe(30);
+    expect(math.planTotal).toBe(60);
+  });
+
+  it("prices Simplicity at $45/line without port-in or bill upload", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        portIn: false,
+        simplicityBillUploaded: false,
         lines: 2,
       }),
       emptyEngine,
@@ -190,11 +215,11 @@ describe("the quote tape", () => {
     expect(math.planTotal).toBe(90);
   });
 
-  it("applies Those Who Serve on top of the txn-type base rate", () => {
+  it("applies Those Who Serve on top of the reduced rate", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
-        txnType: "new-account",
+        portIn: true,
         lines: 2,
         simplicityDiscounts: ["those-who-serve"],
       }),
@@ -222,7 +247,7 @@ describe("the quote tape", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
-        txnType: "new-account",
+        portIn: true,
         lines: 2,
         homeInternet: "5g-home-plus",
       }),
@@ -247,7 +272,7 @@ describe("the quote tape", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
-        txnType: "new-account",
+        portIn: true,
         lines: 1,
         homeInternet: VERIZON_ONE_ID,
       }),
@@ -262,7 +287,7 @@ describe("the quote tape", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
-        txnType: "new-account",
+        portIn: true,
         lines: 3,
         homeInternet: VERIZON_ONE_ID,
       }),
@@ -271,12 +296,130 @@ describe("the quote tape", () => {
     expect(math.verizonOneMonthly).toBe(130);
   });
 
+  it("puts Simplicity device financing on the Best Buy bill", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        portIn: true,
+        lines: 1,
+        simplicityFinancingMonths: 24,
+        devices: [
+          {
+            key: "a",
+            deviceId: "iphone-17-pro",
+            deviceMode: "finance",
+            retail: 1200,
+            protect: false,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.verizonDeviceNetMonthly).toBe(0);
+    expect(math.bestBuyDeviceNetMonthly).toBe(50);
+    expect(math.verizonMonthlyTotal).toBe(30);
+    expect(math.bestBuyMonthlyTotal).toBe(50);
+    expect(math.monthlyTotal).toBe(80);
+    expect(math.financingTermMonths).toBe(24);
+  });
+
+  it("puts myPlan device financing on the Verizon bill", () => {
+    const math = computeQuote(
+      base({
+        planTier: "ultimate",
+        lines: 1,
+        devices: [
+          {
+            key: "a",
+            deviceId: "iphone-17-pro",
+            deviceMode: "finance",
+            retail: 1099.99,
+            protect: false,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.verizonDeviceNetMonthly).toBeCloseTo(1099.99 / 36, 2);
+    expect(math.bestBuyDeviceNetMonthly).toBe(0);
+  });
+
+  it("charges nothing for keep-current devices", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        portIn: true,
+        lines: 1,
+        devices: [
+          {
+            key: "a",
+            deviceId: "iphone-17-pro",
+            deviceMode: "keep-current",
+            protect: false,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.deviceNetMonthly).toBe(0);
+    expect(math.bestBuyOneTimeTotal).toBe(0);
+  });
+
+  it("totals outright phones in Best Buy one-time", () => {
+    const math = computeQuote(
+      base({
+        planTier: "ultimate",
+        lines: 1,
+        devices: [
+          {
+            key: "a",
+            deviceId: "iphone-17-pro",
+            deviceMode: "outright",
+            retail: 1099.99,
+            protect: false,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.bestBuyOneTimeTotal).toBe(1099.99);
+    expect(math.deviceNetMonthly).toBe(0);
+  });
+
+  it("separates protection into the Best Buy total", () => {
+    const math = computeQuote(
+      base({
+        planTier: "ultimate",
+        lines: 1,
+        devices: [
+          {
+            key: "a",
+            deviceId: "iphone-17-pro",
+            deviceMode: "finance",
+            retail: 1099.99,
+            protect: true,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.protectionTotal).toBeGreaterThan(0);
+    expect(math.bestBuyMonthlyTotal).toBe(math.protectionTotal);
+    expect(math.verizonMonthlyTotal).toBeCloseTo(
+      math.planTotal + math.verizonDeviceNetMonthly,
+      2,
+    );
+    expect(math.monthlyTotal).toBe(
+      math.verizonMonthlyTotal + math.bestBuyMonthlyTotal,
+    );
+  });
+
   it("warns that the Total membership has to stay active", () => {
     const math = computeQuote(
       base({
         membership: "total",
         devices: [
-          { key: "a", deviceId: "iphone-17-pro", retail: 1099.99, protect: true },
+          { key: "a", deviceId: "iphone-17-pro", deviceMode: "finance", retail: 1099.99, protect: true },
         ],
       }),
       emptyEngine,
@@ -302,9 +445,9 @@ describe("the Simplicity discount reducer", () => {
       id: "those-who-serve",
     });
     expect(withDiscount.simplicityDiscounts).toEqual(["those-who-serve"]);
-    expect(simplicityPerLine(withDiscount.simplicityDiscounts, "new-account")).toBe(
-      27,
-    );
+    expect(
+      simplicityPerLine(withDiscount.simplicityDiscounts, true, false),
+    ).toBe(27);
 
     const cleared = quoteReducer(withDiscount, {
       type: "toggleSimplicityDiscount",

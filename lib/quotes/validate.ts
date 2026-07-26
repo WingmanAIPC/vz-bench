@@ -15,6 +15,12 @@ const TXN_TYPES = ["new-account", "aal", "upgrade", "byod", "pre-to-post"] as co
 const PLAN_TIERS = ["ultimate", "plus", "welcome", "simplicity"] as const;
 const PROTECTION_LEVELS = ["basic", "complete"] as const;
 const MEMBERSHIPS = ["none", "plus", "total"] as const;
+const DEVICE_MODES = ["keep-current", "finance", "outright"] as const;
+function financingMonths(value: unknown): 12 | 24 | 36 | 48 {
+  const n = num(value);
+  if (n === 12 || n === 24 || n === 36 || n === 48) return n;
+  return INITIAL_STATE.simplicityFinancingMonths;
+}
 
 const MAX_DEVICES = 20;
 const MAX_LINES = 30;
@@ -67,13 +73,16 @@ function parseDevice(value: unknown): QuoteDeviceState | null {
 
   const retail = num(value.retail);
   const tradeTier = value.tradeTier === 1 || value.tradeTier === 2 ? value.tradeTier : undefined;
+  const tradeDeviceId = str(value.tradeDeviceId, 80);
+  const tradeLabel = str(value.tradeLabel);
 
   return {
     key: str(value.key, 80) ?? `${deviceId}-${Math.random().toString(36).slice(2)}`,
     deviceId,
-    tradeDeviceId: str(value.tradeDeviceId, 80),
-    tradeTier,
-    tradeLabel: str(value.tradeLabel),
+    deviceMode: oneOf(value.deviceMode, DEVICE_MODES, "finance"),
+    ...(tradeDeviceId ? { tradeDeviceId } : {}),
+    ...(tradeTier ? { tradeTier } : {}),
+    ...(tradeLabel ? { tradeLabel } : {}),
     retail: retail !== undefined && retail >= 0 ? Math.min(retail, 100_000) : undefined,
     protect: value.protect === true,
   };
@@ -111,6 +120,8 @@ export function parseQuoteState(value: unknown): QuoteState | null {
     ),
     membership: oneOf(value.membership, MEMBERSHIPS, INITIAL_STATE.membership),
     simplicityDiscounts: stringList(value.simplicityDiscounts),
+    simplicityBillUploaded: value.simplicityBillUploaded === true,
+    simplicityFinancingMonths: financingMonths(value.simplicityFinancingMonths),
     homeInternet: str(value.homeInternet, 60) ?? "",
     checkedNotes: stringList(value.checkedNotes),
   };

@@ -21,7 +21,7 @@ import {
   protectionFor as deviceProtection,
 } from "@/config/protection";
 import type { EngineResult } from "@/lib/engine/types";
-import type { QuoteState } from "./state";
+import type { QuoteDeviceState, QuoteState } from "./state";
 
 /** Rep-supplied values for things the promo guide does not carry. */
 export interface QuoteOverrides {
@@ -36,7 +36,7 @@ const FALLBACK_OVERRIDES: QuoteOverrides = {
   confirmed: [],
 };
 
-const TERM_MONTHS = 36;
+const MYPLAN_TERM_MONTHS = 36;
 
 export interface QuoteMath {
   planPerLine: number;
@@ -75,13 +75,30 @@ export interface QuoteMath {
   /** Ceiling from "up to" offers, deliberately kept separate. */
   upTo: number;
 
+  /** Device payments on the Verizon bill (myPlan DPP). */
+  verizonDeviceNetMonthly: number;
+  /** Device payments through Best Buy (Simplicity financing). */
+  bestBuyDeviceNetMonthly: number;
+  /** One-time phone purchases at Best Buy, before tax. */
+  bestBuyOneTimeTotal: number;
+
+  /** @deprecated Use verizonDeviceNetMonthly — kept for callers expecting one number. */
   deviceNetMonthly: number;
+
+  /** Verizon wireless bill: plan, perks, Verizon DPP, home internet. */
+  verizonMonthlyTotal: number;
+  /** Best Buy bill: handset financing, protection, outright phones. */
+  bestBuyMonthlyTotal: number;
+
   monthlyTotal: number;
+  financingTermMonths: number;
 
   activationTotal: number;
   firstBillLow: number;
   firstBillHigh: number;
 
+  termTotal: number;
+  /** @deprecated Use termTotal */
   thirtySixMonthTotal: number;
 
   /**
@@ -109,10 +126,36 @@ export function computeQuote(
   const perksTotal = chosenPerks.reduce((sum, p) => sum + p.price, 0);
   const perksSavings = chosenPerks.reduce((sum, p) => sum + p.savings, 0);
 
-  const withRetail = state.devices.filter((d) => typeof d.retail === "number");
+  const isSimplicity = state.planTier === "simplicity";
+  const financingTermMonths = isSimplicity
+    ? state.simplicityFinancingMonths
+    : MYPLAN_TERM_MONTHS;
+
+  const financedDevices = state.devices.filter(
+    (d) => deviceMode(d) === "finance" && typeof d.retail === "number",
+  );
+  const outrightDevices = state.devices.filter(
+    (d) => deviceMode(d) === "outright" && typeof d.retail === "number",
+  );
+  const withRetail = [...financedDevices, ...outrightDevices];
+  const devicesNeedingRetail = state.devices.filter(
+    (d) => deviceMode(d) !== "keep-current",
+  );
+
   const deviceRetailTotal = withRetail.reduce((sum, d) => sum + (d.retail ?? 0), 0);
-  const devicesMissingRetail = state.devices.length - withRetail.length;
-  const deviceGrossMonthly = deviceRetailTotal / TERM_MONTHS;
+  const financedRetailTotal = financedDevices.reduce(
+    (sum, d) => sum + (d.retail ?? 0),
+    0,
+  );
+  const devicesMissingRetail =
+    devicesNeedingRetail.length -
+    devicesNeedingRetail.filter((d) => typeof d.retail === "number").length;
+
+  const deviceGrossMonthly = financedRetailTotal / financingTermMonths;
+  const bestBuyOneTimeTotal = outrightDevices.reduce(
+    (sum, d) => sum + (d.retail ?? 0),
+    0,
+  );
 
   let creditMonthly = 0;
   let oneTimeCredits = 0;
@@ -128,6 +171,8 @@ export function computeQuote(
 
   // A bill credit cannot pay you money; it stops at the device payment.
   const deviceNetMonthly = Math.max(0, deviceGrossMonthly - creditMonthly);
+  const verizonDeviceNetMonthly = isSimplicity ? 0 : deviceNetMonthly;
+  const bestBuyDeviceNetMonthly = isSimplicity ? deviceNetMonthly : 0;
 
   // No covered devices means no protection line at all. A membership bought to
   // cover nothing is not a quote, it is a billing complaint.
@@ -157,7 +202,8 @@ export function computeQuote(
 
   const perLineSimplicity = simplicityPerLine(
     state.simplicityDiscounts,
-    state.txnType,
+    state.portIn,
+    state.simplicityBillUploaded,
   );
   const simplicityDiscountMonthly =
     state.planTier === "simplicity" && !isVerizonOne
@@ -181,13 +227,19 @@ export function computeQuote(
     effectivePlanTotal = 0;
   }
 
-  const monthlyTotal =
+  const verizonMonthlyTotal = round(
     effectivePlanTotal +
-    perksTotal +
-    deviceNetMonthly +
-    protectionTotal +
-    homeInternetMonthly +
-    verizonOneMonthly;
+      perksTotal +
+      verizonDeviceNetMonthly +
+      homeInternetMonthly +
+      verizonOneMonthly,
+  );
+
+  const bestBuyMonthlyTotal = round(
+    bestBuyDeviceNetMonthly + protectionTotal,
+  );
+
+  const monthlyTotal = round(verizonMonthlyTotal + bestBuyMonthlyTotal);
 
   const activationTotal =
     countNewLines(state) * overrides.activationPerLine +
@@ -199,8 +251,8 @@ export function computeQuote(
   const firstBillLow = monthlyTotal + activationTotal;
   const firstBillHigh = monthlyTotal * 2 + activationTotal;
 
-  const thirtySixMonthTotal =
-    monthlyTotal * TERM_MONTHS + activationTotal - oneTimeCredits;
+  const termTotal =
+    monthlyTotal * financingTermMonths + activationTotal - oneTimeCredits;
 
   const savingsBreakdown = [
     { label: "Device credits", monthly: round(creditMonthly) },
@@ -242,12 +294,19 @@ export function computeQuote(
     creditMonthly: round(creditMonthly),
     oneTimeCredits,
     upTo: engine.upTo,
+    verizonDeviceNetMonthly,
+    bestBuyDeviceNetMonthly,
+    bestBuyOneTimeTotal: round(bestBuyOneTimeTotal),
     deviceNetMonthly: round(deviceNetMonthly),
-    monthlyTotal: round(monthlyTotal),
+    verizonMonthlyTotal,
+    bestBuyMonthlyTotal,
+    monthlyTotal,
+    financingTermMonths,
     activationTotal,
     firstBillLow: round(firstBillLow),
     firstBillHigh: round(firstBillHigh),
-    thirtySixMonthTotal: round(thirtySixMonthTotal),
+    termTotal: round(termTotal),
+    thirtySixMonthTotal: round(termTotal),
     savingsMonthly,
     savingsAnnual: round(savingsMonthly * 12),
     savingsBreakdown,
@@ -257,8 +316,14 @@ export function computeQuote(
       plan?.estimated ?? false,
       devicesMissingRetail,
       overrides,
+      isSimplicity,
+      bestBuyOneTimeTotal,
     ),
   };
+}
+
+function deviceMode(device: QuoteDeviceState): QuoteDeviceState["deviceMode"] {
+  return device.deviceMode ?? "finance";
 }
 
 /**
@@ -276,7 +341,9 @@ function protectionFor(state: QuoteState): ProtectionComparison | null {
 }
 
 function simplicityBaseForDiscount(state: QuoteState): number {
-  return state.txnType === "new-account" ? 30 : SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
+  return state.portIn || state.simplicityBillUploaded
+    ? 30
+    : SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
 }
 
 function countNewLines(state: QuoteState): number {
@@ -294,6 +361,8 @@ function caveatsFor(
   planEstimated: boolean,
   devicesMissingRetail: number,
   overrides: QuoteOverrides,
+  isSimplicity: boolean,
+  bestBuyOneTimeTotal: number,
 ): string[] {
   const caveats: string[] = [];
 
@@ -314,6 +383,18 @@ function caveatsFor(
   if (devicesMissingRetail > 0) {
     caveats.push(
       `${devicesMissingRetail} device${devicesMissingRetail > 1 ? "s have" : " has"} no retail price entered, so the device payment is incomplete.`,
+    );
+  }
+
+  if (bestBuyOneTimeTotal > 0) {
+    caveats.push(
+      "Phone taxes are collected in the Best Buy total when a handset is purchased outright or financed there.",
+    );
+  }
+
+  if (isSimplicity && state.devices.some((d) => deviceMode(d) === "finance")) {
+    caveats.push(
+      `Simplicity handset payments go on the Best Buy bill over ${state.simplicityFinancingMonths} months.`,
     );
   }
 

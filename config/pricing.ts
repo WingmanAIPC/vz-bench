@@ -1,4 +1,4 @@
-import type { PlanTier, TxnType } from "@/lib/engine/types";
+import type { PlanTier } from "@/lib/engine/types";
 
 /**
  * Everything the quote needs that is not a promo.
@@ -72,9 +72,9 @@ export function isPricedPlan(tier: PlanTier): boolean {
 // ── Simplicity ───────────────────────────────────────────────────────────────
 
 /**
- * Simplicity has two base rates, not one discount off $45:
- * - $30/line for a new account switching to Verizon
- * - $45/line for an existing customer moving off Unlimited Ultimate, Plus, or Welcome
+ * Simplicity has two base rates:
+ * - $30/line when the customer ports a number in or uploads their previous bill
+ * - $45/line otherwise
  *
  * Those Who Serve is a further 10% off either base ($27 or $40.50).
  */
@@ -95,26 +95,41 @@ export const SIMPLICITY_DISCOUNTS: SimplicityDiscount[] = [
   },
 ];
 
-/** Existing myPlan customer switching to Simplicity — no Switch & Save required. */
+/** Standard Simplicity rate without port-in or bill upload. */
 export const SIMPLICITY_MYPLAN_SWITCH_PER_LINE = 45;
 
-/** New account customer switching to Verizon. */
+/** Reduced Simplicity rate with port-in or previous bill uploaded. */
 export const SIMPLICITY_NEW_ACCOUNT_PER_LINE = 30;
 
 /** @deprecated Use SIMPLICITY_MYPLAN_SWITCH_PER_LINE — kept for saved-quote compat. */
 export const SIMPLICITY_BASE_PER_LINE = SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
 
-export function simplicityBasePerLine(txnType: TxnType): number {
-  return txnType === "new-account"
+export const SIMPLICITY_FINANCING_TERMS = [12, 24, 36, 48] as const;
+export type SimplicityFinancingTerm =
+  (typeof SIMPLICITY_FINANCING_TERMS)[number];
+
+export function simplicityQualifiesForReducedRate(
+  portIn: boolean,
+  billUploaded: boolean,
+): boolean {
+  return portIn || billUploaded;
+}
+
+export function simplicityBasePerLine(
+  portIn: boolean,
+  billUploaded: boolean,
+): number {
+  return simplicityQualifiesForReducedRate(portIn, billUploaded)
     ? SIMPLICITY_NEW_ACCOUNT_PER_LINE
     : SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
 }
 
 export function simplicityPerLine(
   discountIds: string[],
-  txnType: TxnType = "new-account",
+  portIn: boolean,
+  billUploaded: boolean,
 ): number {
-  const base = simplicityBasePerLine(txnType);
+  const base = simplicityBasePerLine(portIn, billUploaded);
   const percent = discountIds.includes("those-who-serve") ? 10 : 0;
   return round(base * (1 - percent / 100));
 }

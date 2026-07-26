@@ -21,6 +21,13 @@ function tradeSuffix(entry: QuoteDeviceState): string {
   return "";
 }
 
+function deviceModeLabel(entry: QuoteDeviceState): string {
+  const mode = entry.deviceMode ?? "finance";
+  if (mode === "keep-current") return " — keeping current phone";
+  if (mode === "outright") return " — paying outright at Best Buy";
+  return "";
+}
+
 export default function ResultStep({ state, engine, math, asOf }: StepProps) {
   const [copied, setCopied] = useState(false);
 
@@ -44,14 +51,22 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
       ? state.currentBill - math.monthlyTotal
       : null;
 
+  const financedDevices = state.devices.filter(
+    (d) => (d.deviceMode ?? "finance") === "finance",
+  );
+
   return (
     <div className="grid gap-4">
       <StepHeading
         title="The numbers"
-        hint="Monthly, first bill, and what it comes to over 36 months."
+        hint={`Monthly totals split by who bills it — Verizon for service and myPlan DPP, Best Buy for Simplicity handsets, protection, and outright purchases.`}
       />
 
       <div className="rounded-2xl border border-border bg-surface p-5">
+        <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted">
+          Verizon bill
+        </p>
+
         <Row label={PLAN_LABELS[state.planTier]} value={money(math.planTotal)}>
           {math.verizonOneMonthly > 0
             ? "Included in Verizon One below"
@@ -66,28 +81,19 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
           </Row>
         )}
 
-        {state.devices.length > 0 && (
+        {math.verizonDeviceNetMonthly > 0 && (
           <Row
             label="Device payments"
-            value={money(math.deviceNetMonthly)}
+            value={money(math.verizonDeviceNetMonthly)}
             strike={
               math.creditMonthly > 0 ? money(math.deviceGrossMonthly) : undefined
             }
           >
             {math.creditMonthly > 0
               ? `${money(math.deviceGrossMonthly)} less ${money(math.creditMonthly)} in monthly credits`
-              : "Before any credits"}
+              : `Over ${math.financingTermMonths} months`}
             {math.devicesMissingRetail > 0 &&
               ` · ${math.devicesMissingRetail} missing a retail price`}
-          </Row>
-        )}
-
-        {math.protectionTotal > 0 && (
-          <Row label="Protection" value={money(math.protectionTotal)}>
-            {state.membership === "total"
-              ? `${MEMBERSHIPS.total.name}, ${money(MEMBERSHIPS.total.annual)}/yr, covering ${math.protection?.perDevice.length ?? 0} device${(math.protection?.perDevice.length ?? 0) > 1 ? "s" : ""}`
-              : (math.protection?.perDevice.map((p) => p.planName).join(", ") ??
-                "")}
           </Row>
         )}
 
@@ -107,7 +113,69 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
         )}
 
         <div className="mt-4 flex items-baseline justify-between border-t border-border pt-4">
-          <span className="font-semibold">Monthly</span>
+          <span className="font-semibold">Verizon monthly</span>
+          <span className="text-2xl font-semibold tabular-nums">
+            {money(math.verizonMonthlyTotal)}
+          </span>
+        </div>
+      </div>
+
+      {(math.bestBuyDeviceNetMonthly > 0 ||
+        math.protectionTotal > 0 ||
+        math.bestBuyOneTimeTotal > 0) && (
+        <div className="rounded-2xl border border-border bg-surface p-5">
+          <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted">
+            Best Buy
+          </p>
+
+          {math.bestBuyDeviceNetMonthly > 0 && (
+            <Row
+              label="Phone financing"
+              value={money(math.bestBuyDeviceNetMonthly)}
+              strike={
+                math.creditMonthly > 0 ? money(math.deviceGrossMonthly) : undefined
+              }
+            >
+              Simplicity · {math.financingTermMonths} months
+              {math.creditMonthly > 0 &&
+                ` · ${money(math.creditMonthly)} in monthly credits`}
+            </Row>
+          )}
+
+          {math.protectionTotal > 0 && (
+            <Row label="Protection" value={money(math.protectionTotal)}>
+              {state.membership === "total"
+                ? `${MEMBERSHIPS.total.name}, ${money(MEMBERSHIPS.total.annual)}/yr, covering ${math.protection?.perDevice.length ?? 0} device${(math.protection?.perDevice.length ?? 0) > 1 ? "s" : ""}`
+                : (math.protection?.perDevice.map((p) => p.planName).join(", ") ??
+                  "")}
+            </Row>
+          )}
+
+          {math.bestBuyOneTimeTotal > 0 && (
+            <Row label="Phones (outright)" value={money(math.bestBuyOneTimeTotal)}>
+              One-time purchase, before tax
+            </Row>
+          )}
+
+          <div className="mt-4 flex items-baseline justify-between border-t border-border pt-4">
+            <span className="font-semibold">Best Buy monthly</span>
+            <span className="text-2xl font-semibold tabular-nums">
+              {money(math.bestBuyMonthlyTotal)}
+            </span>
+          </div>
+
+          {math.bestBuyOneTimeTotal > 0 && (
+            <p className="mt-2 text-right text-sm text-muted">
+              Plus {money(math.bestBuyOneTimeTotal)} upfront for outright phones
+              (taxes included at checkout)
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="rounded-2xl border border-accent/30 bg-accent-soft/20 p-5">
+        <div className="flex items-baseline justify-between">
+          <span className="font-semibold">Combined monthly</span>
           <span className="text-2xl font-semibold tabular-nums">
             {money(math.monthlyTotal)}
           </span>
@@ -164,8 +232,8 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
           detail={`Includes ${money(math.activationTotal)} in activation`}
         />
         <Stat
-          label="36 months"
-          value={money(math.thirtySixMonthTotal)}
+          label={`${math.financingTermMonths} months`}
+          value={money(math.termTotal)}
           detail="After one-time credits"
         />
       </div>
@@ -192,6 +260,27 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
                 </div>
               ))}
           </div>
+        </div>
+      )}
+
+      {financedDevices.length > 0 && (
+        <div className="rounded-2xl border border-border bg-surface p-5">
+          <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
+            Devices on the order
+          </p>
+          <ul className="grid gap-1">
+            {state.devices.map((entry) => {
+              const device = getDevice(entry.deviceId);
+              if (!device) return null;
+              return (
+                <li key={entry.key} className="text-sm text-muted">
+                  {device.name}
+                  {deviceModeLabel(entry)}
+                  {tradeSuffix(entry)}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 
@@ -278,45 +367,68 @@ function buildTape(
   const lines: string[] = [];
 
   lines.push(`${PLAN_LABELS[state.planTier]} — ${state.lines} line${state.lines > 1 ? "s" : ""}`);
-  lines.push(`Plan: ${money(math.planTotal)}/mo (${money(math.planPerLine)} per line)`);
+  lines.push("");
+  lines.push("Verizon bill:");
+  lines.push(`  Plan: ${money(math.planTotal)}/mo (${money(math.planPerLine)} per line)`);
 
   if (state.perks.length) {
-    lines.push(`Perks: ${money(math.perksTotal)}/mo`);
+    lines.push(`  Perks: ${money(math.perksTotal)}/mo`);
+  }
+
+  if (math.verizonDeviceNetMonthly > 0) {
+    lines.push(`  Device payments: ${money(math.verizonDeviceNetMonthly)}/mo`);
+  }
+
+  if (math.verizonOneMonthly > 0) {
+    lines.push(`  Verizon One: ${money(math.verizonOneMonthly)}/mo`);
+  } else if (math.homeInternet) {
+    lines.push(
+      `  Home internet: ${money(math.homeInternetMonthly)}/mo — ${math.homeInternet.name}`,
+    );
+  }
+
+  lines.push(`  Verizon monthly: ${money(math.verizonMonthlyTotal)}`);
+
+  if (
+    math.bestBuyDeviceNetMonthly > 0 ||
+    math.protectionTotal > 0 ||
+    math.bestBuyOneTimeTotal > 0
+  ) {
+    lines.push("");
+    lines.push("Best Buy:");
+    if (math.bestBuyDeviceNetMonthly > 0) {
+      lines.push(
+        `  Phone financing: ${money(math.bestBuyDeviceNetMonthly)}/mo (${math.financingTermMonths} months)`,
+      );
+    }
+    if (math.protectionTotal > 0) {
+      const label =
+        state.membership === "total"
+          ? MEMBERSHIPS.total.name
+          : (math.protection?.perDevice.map((p) => p.planName).join(", ") ??
+            "Protection");
+      lines.push(`  Protection: ${money(math.protectionTotal)}/mo — ${label}`);
+    }
+    if (math.bestBuyOneTimeTotal > 0) {
+      lines.push(
+        `  Phones (outright): ${money(math.bestBuyOneTimeTotal)} before tax`,
+      );
+    }
+    lines.push(`  Best Buy monthly: ${money(math.bestBuyMonthlyTotal)}`);
   }
 
   for (const entry of state.devices) {
     const device = getDevice(entry.deviceId);
     if (!device) continue;
-    lines.push(`${device.name}${tradeSuffix(entry)}`);
-  }
-
-  if (state.devices.length) {
-    lines.push(`Device payments: ${money(math.deviceNetMonthly)}/mo`);
-  }
-
-  if (math.protectionTotal > 0) {
-    const label =
-      state.membership === "total"
-        ? MEMBERSHIPS.total.name
-        : (math.protection?.perDevice.map((p) => p.planName).join(", ") ??
-          "Protection");
-    lines.push(`Protection: ${money(math.protectionTotal)}/mo — ${label}`);
-  }
-
-  if (math.verizonOneMonthly > 0) {
-    lines.push(
-      `Verizon One: ${money(math.verizonOneMonthly)}/mo — Simplicity + home internet`,
-    );
-  } else if (math.homeInternet) {
-    lines.push(
-      `Home internet: ${money(math.homeInternetMonthly)}/mo — ${math.homeInternet.name}`,
-    );
+    lines.push(`${device.name}${deviceModeLabel(entry)}${tradeSuffix(entry)}`);
   }
 
   lines.push("");
-  lines.push(`Monthly: ${money(math.monthlyTotal)}`);
+  lines.push(`Combined monthly: ${money(math.monthlyTotal)}`);
   lines.push(`First bill: ${money(math.firstBillLow)}–${money(math.firstBillHigh)}`);
-  lines.push(`36-month total: ${money(math.thirtySixMonthTotal)}`);
+  lines.push(
+    `${math.financingTermMonths}-month total: ${money(math.termTotal)}`,
+  );
 
   if (math.savingsMonthly > 0) {
     lines.push("");

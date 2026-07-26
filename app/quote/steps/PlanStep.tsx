@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
-import { Callout, StepHeading } from "@/components/ui";
+import { Callout, StepHeading, Toggle } from "@/components/ui";
 import {
   MAX_PRICED_LINES,
   PLAN_LABELS,
   incrementalLineCost,
   planPrice,
   simplicityPerLine,
+  simplicityQualifiesForReducedRate,
 } from "@/config/pricing";
 import { runEngine } from "@/lib/engine";
 import type { PlanTier } from "@/lib/engine/types";
@@ -36,6 +37,10 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
 
   const nextLine = incrementalLineCost(state.planTier, state.lines);
   const bestCredit = Math.max(...TIERS.map((t) => creditByTier[t]));
+  const reducedSimplicity = simplicityQualifiesForReducedRate(
+    state.portIn,
+    state.simplicityBillUploaded,
+  );
 
   return (
     <div className="grid gap-3">
@@ -50,12 +55,14 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
             ? {
                 perLine: simplicityPerLine(
                   state.simplicityDiscounts,
-                  state.txnType,
+                  state.portIn,
+                  state.simplicityBillUploaded,
                 ),
                 total:
                   simplicityPerLine(
                     state.simplicityDiscounts,
-                    state.txnType,
+                    state.portIn,
+                    state.simplicityBillUploaded,
                   ) * state.lines,
                 estimated: false,
               }
@@ -113,14 +120,29 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
       })}
 
       {state.planTier === "simplicity" && (
-        <Callout title="Simplicity prices differently">
-          {state.txnType === "new-account"
-            ? "New accounts switching to Verizon pay $30/line. Those Who Serve is an extra 10% off in add-ons."
-            : "Existing customers moving off Unlimited Ultimate, Plus, or Welcome pay $45/line. Those Who Serve is an extra 10% off in add-ons."}{" "}
-          Handsets go on a Simplicity Plus or Pro tier rather than a normal
-          device payment, and Simplicity does not qualify for in-market device
-          offers.
-        </Callout>
+        <>
+          <Callout title="Simplicity line rate">
+            {reducedSimplicity
+              ? state.portIn
+                ? "Porting a number in qualifies for $30/line. Those Who Serve is an extra 10% off in add-ons."
+                : "Previous bill uploaded — $30/line. Those Who Serve is an extra 10% off in add-ons."
+              : "$45/line without a port-in or uploaded bill. Port a number or confirm bill upload below for $30/line."}{" "}
+            Handsets go on a Simplicity Plus or Pro tier rather than a normal
+            device payment, and Simplicity does not qualify for in-market device
+            offers.
+          </Callout>
+
+          {!state.portIn && (
+            <Toggle
+              label="Previous bill uploaded"
+              detail="Customer provided their current carrier bill — qualifies for $30/line."
+              checked={state.simplicityBillUploaded}
+              onChange={(simplicityBillUploaded) =>
+                dispatch({ type: "set", patch: { simplicityBillUploaded } })
+              }
+            />
+          )}
+        </>
       )}
 
       {state.lines >= MAX_PRICED_LINES && state.planTier !== "simplicity" && (
