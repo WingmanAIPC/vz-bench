@@ -1,15 +1,19 @@
 "use client";
 
 import { useMemo } from "react";
-import { Callout, StepHeading, Toggle } from "@/components/ui";
+import { Callout, Choice, StepHeading, Toggle } from "@/components/ui";
 import {
   MAX_PRICED_LINES,
   PLAN_LABELS,
+  TABLET_PLAN_LABELS,
+  TABLET_PLAN_RATES,
+  type TabletPlanTier,
   incrementalLineCost,
   planPrice,
   simplicityPerLine,
   simplicityQualifiesForReducedRate,
 } from "@/config/pricing";
+import { getDevice } from "@/data/devices";
 import { runEngine } from "@/lib/engine";
 import type { PlanTier } from "@/lib/engine/types";
 import { money } from "@/lib/quote/math";
@@ -17,6 +21,7 @@ import { toQuoteContext } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
 
 const TIERS: PlanTier[] = ["ultimate", "plus", "welcome", "simplicity"];
+const TABLET_TIERS: TabletPlanTier[] = ["welcome", "unlimited", "plus"];
 
 export default function PlanStep({ state, dispatch, asOf }: StepProps) {
   /**
@@ -41,12 +46,18 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
     state.portIn,
     state.simplicityBillUploaded,
   );
+  const tabletCount = state.devices.filter(
+    (d) => getDevice(d.deviceId)?.kind === "tablet",
+  ).length;
+  const watchCount = state.devices.filter(
+    (d) => getDevice(d.deviceId)?.kind === "watch",
+  ).length;
 
   return (
     <div className="grid gap-3">
       <StepHeading
         title="Which plan?"
-        hint={`Priced for ${state.lines} line${state.lines > 1 ? "s" : ""}, per line and total.`}
+        hint={`Smartphone plan for ${state.lines} line${state.lines > 1 ? "s" : ""}. Tablets and watches bill separately.`}
       />
 
       {TIERS.map((tier) => {
@@ -162,6 +173,38 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
             dispatch({ type: "set", patch: { lines: state.lines + 1 } })
           }
         />
+      )}
+
+      {tabletCount > 0 && (
+        <div className="mt-2 grid gap-3">
+          <StepHeading
+            title="Tablet plan"
+            hint={`One tier for all ${tabletCount} tablet${tabletCount > 1 ? "s" : ""} in the basket. 50% seats (if any) apply after watches.`}
+          />
+          {TABLET_TIERS.map((tier) => (
+            <Choice
+              key={tier}
+              selected={state.tabletPlanTier === tier}
+              onClick={() =>
+                dispatch({ type: "set", patch: { tabletPlanTier: tier } })
+              }
+              title={TABLET_PLAN_LABELS[tier]}
+              detail={`${money(TABLET_PLAN_RATES[tier])}/mo per tablet before any 50% seat`}
+              right={
+                <span className="shrink-0 text-lg font-semibold tabular-nums">
+                  {money(TABLET_PLAN_RATES[tier])}
+                </span>
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      {watchCount > 0 && tabletCount === 0 && (
+        <Callout title="Watch service">
+          Watches use Number Share at $15/mo each. 50% seats from the phone plan
+          apply automatically — no picker needed.
+        </Callout>
       )}
     </div>
   );

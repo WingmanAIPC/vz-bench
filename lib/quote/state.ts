@@ -1,3 +1,4 @@
+import type { TabletPlanTier } from "@/config/pricing";
 import type { ProtectionLevel } from "@/config/protection";
 import { getDevice } from "@/data/devices";
 import type {
@@ -34,6 +35,11 @@ export interface QuoteState {
   currentCarrier: string;
   currentBill?: number;
   planTier: PlanTier;
+  /**
+   * Tablet service tier for every tablet in the basket. Watches always use
+   * Number Share — there is no picker for them.
+   */
+  tabletPlanTier: TabletPlanTier;
   devices: QuoteDeviceState[];
   perks: string[];
   /** Basic or Complete — AppleCare+ Theft & Loss, or Geek Squad Complete. */
@@ -59,6 +65,7 @@ export const INITIAL_STATE: QuoteState = {
   portIn: true,
   currentCarrier: "",
   planTier: "ultimate",
+  tabletPlanTier: "unlimited",
   devices: [],
   perks: [],
   protectionLevel: "complete",

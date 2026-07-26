@@ -8,6 +8,7 @@ import {
   VERIZON_ONE_ID,
   growthDiscount,
   planPrice,
+  priceConnectedDevices,
   simplicityDeviceTier,
   simplicityPerLine,
   simplicityQualifiesForReducedRate,
@@ -544,5 +545,135 @@ describe("home internet", () => {
   it("includes VHI Lite Extra and Verizon One", () => {
     expect(HOME_INTERNET.some((p) => p.id === "vhi-lite-extra")).toBe(true);
     expect(HOME_INTERNET.some((p) => p.id === VERIZON_ONE_ID)).toBe(true);
+  });
+});
+
+describe("connected-device (tablet/watch) pricing", () => {
+  const emptyEngine: EngineResult = {
+    byDevice: [],
+    eligible: [],
+    blocked: [],
+    nearMisses: [],
+    pending: [],
+    total: 0,
+    upTo: 0,
+  };
+
+  const base = (patch: Partial<QuoteState> = {}): QuoteState => ({
+    ...INITIAL_STATE,
+    ...patch,
+  });
+
+  it("applies 50% to all connected lines on Simplicity", () => {
+    expect(
+      priceConnectedDevices({
+        phonePlan: "simplicity",
+        tabletPlan: "plus",
+        watchCount: 1,
+        tabletCount: 0,
+      }),
+    ).toMatchObject({ monthly: 7.5, gross: 15, discount: 7.5 });
+
+    expect(
+      priceConnectedDevices({
+        phonePlan: "simplicity",
+        tabletPlan: "plus",
+        watchCount: 0,
+        tabletCount: 1,
+      }),
+    ).toMatchObject({ monthly: 25, gross: 50, discount: 25 });
+  });
+
+  it("gives Plus one seat and Welcome none", () => {
+    expect(
+      priceConnectedDevices({
+        phonePlan: "plus",
+        tabletPlan: "unlimited",
+        watchCount: 1,
+        tabletCount: 0,
+      }).monthly,
+    ).toBe(7.5);
+
+    expect(
+      priceConnectedDevices({
+        phonePlan: "welcome",
+        tabletPlan: "unlimited",
+        watchCount: 1,
+        tabletCount: 0,
+      }).monthly,
+    ).toBe(15);
+  });
+
+  it("uses Ultimate seats on watches first, then tablets at full rate", () => {
+    const priced = priceConnectedDevices({
+      phonePlan: "ultimate",
+      tabletPlan: "plus",
+      watchCount: 2,
+      tabletCount: 1,
+    });
+    expect(priced.monthly).toBe(65); // 7.5 + 7.5 + 50
+    expect(priced.lines.map((l) => l.billed)).toEqual([7.5, 7.5, 50]);
+    expect(priced.lines.every((l, i) => (i < 2 ? l.discounted : !l.discounted))).toBe(
+      true,
+    );
+  });
+
+  it("acceptance: Simplicity port-in + 1 phone line + 1 watch = $37.50 service", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        portIn: true,
+        lines: 1,
+        devices: [
+          {
+            key: "phone",
+            deviceId: "iphone-17",
+            deviceMode: "keep-current",
+            protect: false,
+          },
+          {
+            key: "watch",
+            deviceId: "galaxy-watch8",
+            deviceMode: "finance",
+            retail: 300,
+            protect: false,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+
+    expect(math.planTotal).toBe(30);
+    expect(math.connectedMonthly).toBe(7.5);
+    expect(math.connectedGrossMonthly).toBe(15);
+    // Service only — phone plan + connected (device DPP is separate).
+    expect(math.planTotal + math.connectedMonthly).toBe(37.5);
+    expect(math.verizonMonthlyTotal).not.toBe(45);
+    expect(math.verizonMonthlyTotal).not.toBe(60);
+    // Must not treat the watch as a second smartphone line ($60).
+    expect(math.planTotal).not.toBe(60);
+  });
+
+  it("does not price tablets off the phone per-line table", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        portIn: true,
+        lines: 1,
+        tabletPlanTier: "plus",
+        devices: [
+          {
+            key: "tab",
+            deviceId: "galaxy-tab-s10-fe",
+            deviceMode: "keep-current",
+            protect: false,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.planTotal).toBe(30);
+    expect(math.connectedMonthly).toBe(25);
+    expect(math.verizonMonthlyTotal).toBe(55);
   });
 });

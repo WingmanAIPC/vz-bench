@@ -2,6 +2,7 @@ import {
   FEES,
   HOME_INTERNET,
   HOME_INTERNET_NOTE,
+  type ConnectedLineCharge,
   type HomeInternetPlan,
   PERKS,
   PLAN_LABELS,
@@ -10,6 +11,7 @@ import {
   VERIZON_ONE_ID,
   isPricedPlan,
   planPrice,
+  priceConnectedDevices,
   simplicityPerLine,
 } from "@/config/pricing";
 import {
@@ -20,6 +22,7 @@ import {
   compareProtection,
   protectionFor as deviceProtection,
 } from "@/config/protection";
+import { getDevice } from "@/data/devices";
 import type { EngineResult, PlanTier } from "@/lib/engine/types";
 import type { QuoteDeviceState, QuoteState } from "./state";
 
@@ -40,8 +43,16 @@ const MYPLAN_TERM_MONTHS = 36;
 
 export interface QuoteMath {
   planPerLine: number;
+  /** Smartphone lines only — never includes tablet/watch service. */
   planTotal: number;
   planEstimated: boolean;
+
+  /** Tablet + watch service plans after 50% seats. */
+  connectedMonthly: number;
+  /** Standalone total before seats — for strikethrough on the tape. */
+  connectedGrossMonthly: number;
+  connectedDiscountMonthly: number;
+  connectedLines: ConnectedLineCharge[];
 
   perksTotal: number;
   perksSavings: number;
@@ -130,6 +141,8 @@ export function computeQuote(
   const financingTermMonths = isSimplicity
     ? state.simplicityFinancingMonths
     : MYPLAN_TERM_MONTHS;
+
+  const connected = connectedPricingFor(state);
 
   const financedDevices = state.devices.filter(
     (d) => deviceMode(d) === "finance" && typeof d.retail === "number",
@@ -229,6 +242,7 @@ export function computeQuote(
 
   const verizonMonthlyTotal = round(
     effectivePlanTotal +
+      connected.monthly +
       perksTotal +
       verizonDeviceNetMonthly +
       homeInternetMonthly +
@@ -256,6 +270,10 @@ export function computeQuote(
     { label: "Device credits", monthly: round(creditMonthly) },
     { label: "Perk value over retail", monthly: round(perksSavings) },
     { label: "Simplicity discounts", monthly: simplicityDiscountMonthly },
+    {
+      label: "Connected device 50% off",
+      monthly: connected.discount,
+    },
     { label: "Mobile + Home discount", monthly: round(homeInternetSavings) },
     {
       label: "Protection vs buying it separately",
@@ -275,6 +293,10 @@ export function computeQuote(
       state.planTier === "simplicity" ? perLineSimplicity : plan?.perLine ?? 0,
     planTotal: round(effectivePlanTotal),
     planEstimated: plan?.estimated ?? false,
+    connectedMonthly: connected.monthly,
+    connectedGrossMonthly: connected.gross,
+    connectedDiscountMonthly: connected.discount,
+    connectedLines: connected.lines,
     perksTotal,
     perksSavings,
     protection,
@@ -323,6 +345,22 @@ export function computeQuote(
 
 function deviceMode(device: QuoteDeviceState): QuoteDeviceState["deviceMode"] {
   return device.deviceMode ?? "finance";
+}
+
+function connectedPricingFor(state: QuoteState) {
+  let watchCount = 0;
+  let tabletCount = 0;
+  for (const entry of state.devices) {
+    const kind = getDevice(entry.deviceId)?.kind;
+    if (kind === "watch") watchCount += 1;
+    if (kind === "tablet") tabletCount += 1;
+  }
+  return priceConnectedDevices({
+    phonePlan: state.planTier,
+    tabletPlan: state.tabletPlanTier,
+    watchCount,
+    tabletCount,
+  });
 }
 
 /**

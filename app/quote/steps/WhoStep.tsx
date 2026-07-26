@@ -52,12 +52,15 @@ export default function WhoStep({ state, dispatch }: StepProps) {
 
       <div className="mt-4 grid gap-3">
         <Stepper
-          label="Lines on the account"
+          label="Smartphone lines"
           value={state.lines}
           min={1}
           max={10}
           onChange={(lines) => dispatch({ type: "set", patch: { lines } })}
         />
+        <p className="text-sm leading-relaxed text-muted">
+          Tablets and watches are added on Devices — they are not phone lines.
+        </p>
 
         {state.txnType !== "upgrade" && (
           <Toggle

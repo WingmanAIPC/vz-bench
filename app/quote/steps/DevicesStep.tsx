@@ -73,6 +73,17 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
         hint="Add every device on the order. For each one, say whether they are keeping their current phone, financing a new one, or paying outright."
       />
 
+      {state.devices.some((d) => {
+        const kind = getDevice(d.deviceId)?.kind;
+        return kind === "tablet" || kind === "watch";
+      }) && (
+        <Callout title="Connected-device service">
+          Tablets and watches are not smartphone lines. Go back to Plan to pick
+          the tablet tier (Welcome / Unlimited / Plus). Watches always use
+          Number Share; 50% seats come from the phone plan automatically.
+        </Callout>
+      )}
+
       {isSimplicity && (
         <div className="rounded-2xl border border-border bg-surface p-4">
           <p className="mb-2 text-xs uppercase tracking-wider text-muted">

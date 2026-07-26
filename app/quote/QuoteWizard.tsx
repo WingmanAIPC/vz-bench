@@ -138,7 +138,7 @@ export default function QuoteWizard() {
           )}
           <div className="mb-2.5 flex items-baseline justify-between gap-3 text-sm">
             <span className="text-muted">
-              {state.lines} line{state.lines > 1 ? "s" : ""} ·{" "}
+              {state.lines} phone line{state.lines > 1 ? "s" : ""} ·{" "}
               {state.devices.length} device
               {state.devices.length === 1 ? "" : "s"}
             </span>

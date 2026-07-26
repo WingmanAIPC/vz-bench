@@ -13,6 +13,7 @@ import type { QuoteSnapshot } from "./store";
 const CHANNELS = ["coreblue", "omni"] as const;
 const TXN_TYPES = ["new-account", "aal", "upgrade", "byod", "pre-to-post"] as const;
 const PLAN_TIERS = ["ultimate", "plus", "welcome", "simplicity"] as const;
+const TABLET_PLAN_TIERS = ["welcome", "unlimited", "plus"] as const;
 const PROTECTION_LEVELS = ["basic", "complete"] as const;
 const MEMBERSHIPS = ["none", "plus", "total"] as const;
 const DEVICE_MODES = ["keep-current", "finance", "outright"] as const;
@@ -111,6 +112,11 @@ export function parseQuoteState(value: unknown): QuoteState | null {
         ? Math.min(currentBill, 100_000)
         : undefined,
     planTier: oneOf(value.planTier, PLAN_TIERS, INITIAL_STATE.planTier),
+    tabletPlanTier: oneOf(
+      value.tabletPlanTier,
+      TABLET_PLAN_TIERS,
+      INITIAL_STATE.tabletPlanTier,
+    ),
     devices,
     perks: stringList(value.perks),
     protectionLevel: oneOf(

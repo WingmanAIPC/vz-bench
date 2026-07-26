@@ -85,6 +85,115 @@ export function isPricedPlan(tier: PlanTier): boolean {
   return PLAN_PER_LINE[tier] !== undefined;
 }
 
+// ── Connected devices (tablet / watch service plans) ─────────────────────────
+
+/**
+ * Tablet and watch lines are NOT phone lines. The Who-step line count is
+ * smartphone lines only; connected counts come from basket devices of kind
+ * tablet / watch, and bill separately after any 50%-off seats from the phone plan.
+ */
+export type TabletPlanTier = "welcome" | "unlimited" | "plus";
+
+export const TABLET_PLAN_RATES: Record<TabletPlanTier, number> = {
+  welcome: 20,
+  unlimited: 40,
+  plus: 50,
+};
+
+export const TABLET_PLAN_LABELS: Record<TabletPlanTier, string> = {
+  welcome: "Welcome for Tablets",
+  unlimited: "Unlimited for Tablets",
+  plus: "Unlimited Plus for Tablets",
+};
+
+/** Smartwatch Number Share — the only watch plan on the worksheet. */
+export const WATCH_NUMBER_SHARE = 15;
+
+/**
+ * How many tablet/watch service plans get 50% off, keyed by the phone plan.
+ * Seats apply to watches first, then tablets; extras bill at full standalone.
+ */
+export function connectedDiscountSeats(phonePlan: PlanTier): number {
+  switch (phonePlan) {
+    case "simplicity":
+      return Number.POSITIVE_INFINITY;
+    case "ultimate":
+      return 2;
+    case "plus":
+      return 1;
+    case "welcome":
+      return 0;
+  }
+}
+
+export interface ConnectedLineCharge {
+  kind: "watch" | "tablet";
+  label: string;
+  standalone: number;
+  billed: number;
+  discounted: boolean;
+}
+
+export interface ConnectedPricing {
+  lines: ConnectedLineCharge[];
+  /** Sum of billed amounts after 50% seats. */
+  monthly: number;
+  /** Sum of standalones before seats. */
+  gross: number;
+  /** gross − monthly */
+  discount: number;
+}
+
+/**
+ * Prices watch + tablet service plans. Slot order: watches first, then tablets.
+ */
+export function priceConnectedDevices(input: {
+  phonePlan: PlanTier;
+  tabletPlan: TabletPlanTier;
+  watchCount: number;
+  tabletCount: number;
+}): ConnectedPricing {
+  const seats = connectedDiscountSeats(input.phonePlan);
+  const tabletRate = TABLET_PLAN_RATES[input.tabletPlan];
+  const tabletLabel = TABLET_PLAN_LABELS[input.tabletPlan];
+  const lines: ConnectedLineCharge[] = [];
+
+  let remaining = seats;
+
+  for (let i = 0; i < input.watchCount; i++) {
+    const discounted = remaining > 0;
+    if (discounted) remaining -= 1;
+    lines.push({
+      kind: "watch",
+      label: "Number Share",
+      standalone: WATCH_NUMBER_SHARE,
+      billed: discounted ? WATCH_NUMBER_SHARE / 2 : WATCH_NUMBER_SHARE,
+      discounted,
+    });
+  }
+
+  for (let i = 0; i < input.tabletCount; i++) {
+    const discounted = remaining > 0;
+    if (discounted) remaining -= 1;
+    lines.push({
+      kind: "tablet",
+      label: tabletLabel,
+      standalone: tabletRate,
+      billed: discounted ? tabletRate / 2 : tabletRate,
+      discounted,
+    });
+  }
+
+  const monthly = lines.reduce((sum, line) => sum + line.billed, 0);
+  const gross = lines.reduce((sum, line) => sum + line.standalone, 0);
+  return {
+    lines,
+    monthly: Math.round(monthly * 100) / 100,
+    gross: Math.round(gross * 100) / 100,
+    discount: Math.round((gross - monthly) * 100) / 100,
+  };
+}
+
 // ── Simplicity ───────────────────────────────────────────────────────────────
 
 /**

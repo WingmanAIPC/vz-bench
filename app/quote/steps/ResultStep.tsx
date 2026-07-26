@@ -77,8 +77,28 @@ export default function ResultStep({
         <Row label={PLAN_LABELS[state.planTier]} value={money(math.planTotal)}>
           {math.verizonOneMonthly > 0
             ? "Included in Verizon One below"
-            : `${state.lines} line${state.lines > 1 ? "s" : ""} at ${money(math.planPerLine)} each`}
+            : `${state.lines} smartphone line${state.lines > 1 ? "s" : ""} at ${money(math.planPerLine)} each`}
         </Row>
+
+        {math.connectedMonthly > 0 && (
+          <Row
+            label="Connected devices"
+            value={money(math.connectedMonthly)}
+            strike={
+              math.connectedDiscountMonthly > 0
+                ? money(math.connectedGrossMonthly)
+                : undefined
+            }
+          >
+            {math.connectedLines
+              .map((line) =>
+                line.discounted
+                  ? `${line.label} ${money(line.billed)} (50% off)`
+                  : `${line.label} ${money(line.billed)}`,
+              )
+              .join(" · ")}
+          </Row>
+        )}
 
         {state.perks.length > 0 && (
           <Row label="Perks" value={money(math.perksTotal)}>
@@ -389,10 +409,31 @@ function buildTape(
 ): string {
   const lines: string[] = [];
 
-  lines.push(`${PLAN_LABELS[state.planTier]} — ${state.lines} line${state.lines > 1 ? "s" : ""}`);
+  lines.push(
+    `${PLAN_LABELS[state.planTier]} — ${state.lines} smartphone line${state.lines > 1 ? "s" : ""}`,
+  );
   lines.push("");
   lines.push("Verizon bill:");
-  lines.push(`  Plan: ${money(math.planTotal)}/mo (${money(math.planPerLine)} per line)`);
+  lines.push(
+    `  Plan: ${money(math.planTotal)}/mo (${money(math.planPerLine)} per smartphone line)`,
+  );
+
+  if (math.connectedMonthly > 0) {
+    const connectedDetail = math.connectedLines
+      .map((line) =>
+        line.discounted
+          ? `${line.label} ${money(line.billed)} (was ${money(line.standalone)})`
+          : `${line.label} ${money(line.billed)}`,
+      )
+      .join(", ");
+    lines.push(
+      `  Connected devices: ${money(math.connectedMonthly)}/mo${
+        math.connectedDiscountMonthly > 0
+          ? ` (was ${money(math.connectedGrossMonthly)})`
+          : ""
+      } — ${connectedDetail}`,
+    );
+  }
 
   if (state.perks.length) {
     lines.push(`  Perks: ${money(math.perksTotal)}/mo`);
