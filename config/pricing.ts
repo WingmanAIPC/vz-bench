@@ -1,4 +1,4 @@
-import type { PlanTier } from "@/lib/engine/types";
+import type { PlanTier, TxnType } from "@/lib/engine/types";
 
 /**
  * Everything the quote needs that is not a promo.
@@ -72,56 +72,51 @@ export function isPricedPlan(tier: PlanTier): boolean {
 // ── Simplicity ───────────────────────────────────────────────────────────────
 
 /**
- * Simplicity is flat per line and discounts differently from myPlan. The two
- * discounts multiply rather than add: $45 less $15 is $30, and the Those Who
- * Serve 10% comes off that to reach the $27 the worksheet advertises.
+ * Simplicity has two base rates, not one discount off $45:
+ * - $30/line for a new account switching to Verizon
+ * - $45/line for an existing customer moving off Unlimited Ultimate, Plus, or Welcome
+ *
+ * Those Who Serve is a further 10% off either base ($27 or $40.50).
  */
 export interface SimplicityDiscount {
-  id: "switch-save" | "bring-a-number" | "those-who-serve";
+  id: "those-who-serve";
   name: string;
-  /** Flat dollars off per line, applied before any percentage. */
-  perLine?: number;
-  /** Percentage off per line, applied after the flat discounts. */
-  percent?: number;
+  percent: number;
   requirement: string;
 }
 
 export const SIMPLICITY_DISCOUNTS: SimplicityDiscount[] = [
   {
-    id: "switch-save",
-    name: "Switch & Save",
-    perLine: 15,
-    requirement: "Competitor bill upload showing the discount. No phone purchase required.",
-  },
-  {
-    id: "bring-a-number",
-    name: "Bring a Number",
-    perLine: 15,
-    requirement: "Requires adding a port-in line. No phone purchase or bill upload required.",
-  },
-  {
     id: "those-who-serve",
     name: "Those Who Serve / Students",
     percent: 10,
-    requirement: "Military, first responders, nurses, teachers or students. Stacks on top of the $15 discount.",
+    requirement:
+      "Military, first responders, nurses, teachers or students. 10% off the Simplicity line rate.",
   },
 ];
 
-/** Switch & Save and Bring a Number are the same $15 and cannot both apply. */
-export const SIMPLICITY_EXCLUSIVE: SimplicityDiscount["id"][] = [
-  "switch-save",
-  "bring-a-number",
-];
+/** Existing myPlan customer switching to Simplicity — no Switch & Save required. */
+export const SIMPLICITY_MYPLAN_SWITCH_PER_LINE = 45;
 
-export const SIMPLICITY_BASE_PER_LINE = 45;
+/** New account customer switching to Verizon. */
+export const SIMPLICITY_NEW_ACCOUNT_PER_LINE = 30;
 
-export function simplicityPerLine(discountIds: string[]): number {
-  const chosen = SIMPLICITY_DISCOUNTS.filter((d) => discountIds.includes(d.id));
-  const flat = chosen.reduce((sum, d) => sum + (d.perLine ?? 0), 0);
-  const percent = chosen.reduce((sum, d) => sum + (d.percent ?? 0), 0);
-  return round(
-    Math.max(0, SIMPLICITY_BASE_PER_LINE - flat) * (1 - percent / 100),
-  );
+/** @deprecated Use SIMPLICITY_MYPLAN_SWITCH_PER_LINE — kept for saved-quote compat. */
+export const SIMPLICITY_BASE_PER_LINE = SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
+
+export function simplicityBasePerLine(txnType: TxnType): number {
+  return txnType === "new-account"
+    ? SIMPLICITY_NEW_ACCOUNT_PER_LINE
+    : SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
+}
+
+export function simplicityPerLine(
+  discountIds: string[],
+  txnType: TxnType = "new-account",
+): number {
+  const base = simplicityBasePerLine(txnType);
+  const percent = discountIds.includes("those-who-serve") ? 10 : 0;
+  return round(base * (1 - percent / 100));
 }
 
 /**
@@ -167,13 +162,44 @@ export interface HomeInternetPlan {
   speeds: string;
   priceLock: string;
   highlights: string[];
+  /** Bundle replaces separate mobile + home line items on the quote tape. */
+  isBundle?: boolean;
 }
 
 /**
  * Optional on a quote, but the mobile+home discount is $15/mo on every tier —
  * more than most perks — so it is worth putting in front of the rep.
  */
+export const VERIZON_ONE_ID = "verizon-one";
+
 export const HOME_INTERNET: HomeInternetPlan[] = [
+  {
+    id: VERIZON_ONE_ID,
+    name: "Verizon One",
+    standalone: 80,
+    withMobile: 70,
+    speeds: "Simplicity + home internet",
+    priceLock: "One price, taxes & fees included",
+    highlights: [
+      "One BYOD Simplicity line plus VHI Lite Extra, 5G Home Plus, or 500 Mb Fios",
+      "New customers only — new to both Verizon mobile and home",
+      "Additional Simplicity lines $30/mo each",
+    ],
+    isBundle: true,
+  },
+  {
+    id: "vhi-lite-extra",
+    name: "Verizon Home Internet Lite Extra",
+    standalone: 80,
+    withMobile: 65,
+    speeds: "Up to 25 Mbps · 10 Mbps after 200 GB",
+    priceLock: "4-year guarantee",
+    highlights: [
+      "Markets outside 5G Home footprint",
+      "Whole-Home Wi-Fi extender included",
+      "Up to $10/mo perk credit with mobile",
+    ],
+  },
   {
     id: "5g-home",
     name: "5G Home",

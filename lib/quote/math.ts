@@ -5,7 +5,9 @@ import {
   type HomeInternetPlan,
   PERKS,
   PLAN_LABELS,
-  SIMPLICITY_BASE_PER_LINE,
+  SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
+  VERIZON_ONE,
+  VERIZON_ONE_ID,
   isPricedPlan,
   planPrice,
   simplicityPerLine,
@@ -52,6 +54,9 @@ export interface QuoteMath {
   homeInternet: HomeInternetPlan | null;
   homeInternetMonthly: number;
   homeInternetSavings: number;
+
+  /** Verizon One bundle — Simplicity line + home internet at one price. */
+  verizonOneMonthly: number;
 
   /** Simplicity only: what the per-line discounts are worth. */
   simplicityPerLine: number;
@@ -137,32 +142,52 @@ export function computeQuote(
       : (protection?.standaloneMonthly ?? 0);
 
   const home = HOME_INTERNET.find((p) => p.id === state.homeInternet) ?? null;
+  const isVerizonOne = state.homeInternet === VERIZON_ONE_ID;
   const hasMobile = state.lines > 0;
-  const homeInternetMonthly = home
-    ? hasMobile
-      ? home.withMobile
-      : home.standalone
-    : 0;
+  const homeInternetMonthly =
+    home && !isVerizonOne
+      ? hasMobile
+        ? home.withMobile
+        : home.standalone
+      : 0;
   const homeInternetSavings =
-    home && hasMobile ? home.standalone - home.withMobile : 0;
+    home && hasMobile && !isVerizonOne
+      ? home.standalone - home.withMobile
+      : 0;
 
-  const perLineSimplicity = simplicityPerLine(state.simplicityDiscounts);
+  const perLineSimplicity = simplicityPerLine(
+    state.simplicityDiscounts,
+    state.txnType,
+  );
   const simplicityDiscountMonthly =
-    state.planTier === "simplicity"
-      ? round((SIMPLICITY_BASE_PER_LINE - perLineSimplicity) * state.lines)
+    state.planTier === "simplicity" && !isVerizonOne
+      ? round(
+          (simplicityBaseForDiscount(state) - perLineSimplicity) * state.lines,
+        )
       : 0;
 
   // Simplicity prices per line flat, and the discounts come off that rather
-  // than off the myPlan table.
-  const effectivePlanTotal =
-    state.planTier === "simplicity" ? perLineSimplicity * state.lines : planTotal;
+  // than off the myPlan table. Verizon One bundles the first line with home.
+  let effectivePlanTotal =
+    state.planTier === "simplicity" && !isVerizonOne
+      ? perLineSimplicity * state.lines
+      : planTotal;
+
+  let verizonOneMonthly = 0;
+  if (isVerizonOne) {
+    const extraLines = Math.max(0, state.lines - 1);
+    verizonOneMonthly =
+      VERIZON_ONE.monthlyWithAutopay + extraLines * perLineSimplicity;
+    effectivePlanTotal = 0;
+  }
 
   const monthlyTotal =
     effectivePlanTotal +
     perksTotal +
     deviceNetMonthly +
     protectionTotal +
-    homeInternetMonthly;
+    homeInternetMonthly +
+    verizonOneMonthly;
 
   const activationTotal =
     countNewLines(state) * overrides.activationPerLine +
@@ -208,6 +233,7 @@ export function computeQuote(
     homeInternet: home,
     homeInternetMonthly,
     homeInternetSavings: round(homeInternetSavings),
+    verizonOneMonthly: round(verizonOneMonthly),
     simplicityPerLine: perLineSimplicity,
     simplicityDiscountMonthly,
     deviceRetailTotal,
@@ -247,6 +273,10 @@ function protectionFor(state: QuoteState): ProtectionComparison | null {
     .filter((p): p is DeviceProtection => p !== null);
 
   return plans.length ? compareProtection(plans) : null;
+}
+
+function simplicityBaseForDiscount(state: QuoteState): number {
+  return state.txnType === "new-account" ? 30 : SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
 }
 
 function countNewLines(state: QuoteState): number {
@@ -303,8 +333,14 @@ function caveatsFor(
     );
   }
 
-  if (state.homeInternet) {
+  if (state.homeInternet && state.homeInternet !== VERIZON_ONE_ID) {
     caveats.push(HOME_INTERNET_NOTE);
+  }
+
+  if (state.homeInternet === VERIZON_ONE_ID) {
+    caveats.push(
+      "Verizon One is new-customer only, BYOD, one bill with taxes and fees included.",
+    );
   }
 
   if (engine.pending.length) {

@@ -53,8 +53,9 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
 
       <div className="rounded-2xl border border-border bg-surface p-5">
         <Row label={PLAN_LABELS[state.planTier]} value={money(math.planTotal)}>
-          {state.lines} line{state.lines > 1 ? "s" : ""} at{" "}
-          {money(math.planPerLine)} each
+          {math.verizonOneMonthly > 0
+            ? "Included in Verizon One below"
+            : `${state.lines} line${state.lines > 1 ? "s" : ""} at ${money(math.planPerLine)} each`}
         </Row>
 
         {state.perks.length > 0 && (
@@ -90,7 +91,14 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
           </Row>
         )}
 
-        {math.homeInternet && (
+        {math.verizonOneMonthly > 0 && (
+          <Row label="Verizon One" value={money(math.verizonOneMonthly)}>
+            Simplicity + home internet · {state.lines} line
+            {state.lines > 1 ? "s" : ""} · taxes & fees included
+          </Row>
+        )}
+
+        {math.homeInternet && math.verizonOneMonthly === 0 && (
           <Row label="Home internet" value={money(math.homeInternetMonthly)}>
             {math.homeInternet.name} · {math.homeInternet.speeds}
             {math.homeInternetSavings > 0 &&
@@ -295,7 +303,11 @@ function buildTape(
     lines.push(`Protection: ${money(math.protectionTotal)}/mo — ${label}`);
   }
 
-  if (math.homeInternet) {
+  if (math.verizonOneMonthly > 0) {
+    lines.push(
+      `Verizon One: ${money(math.verizonOneMonthly)}/mo — Simplicity + home internet`,
+    );
+  } else if (math.homeInternet) {
     lines.push(
       `Home internet: ${money(math.homeInternetMonthly)}/mo — ${math.homeInternet.name}`,
     );
