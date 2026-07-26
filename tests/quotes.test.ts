@@ -23,6 +23,7 @@ describe("parseQuoteState", () => {
         {
           key: "a",
           deviceId: "iphone-17-pro",
+          deviceMode: "finance" as const,
           retail: 1099.99,
           protect: true,
         },

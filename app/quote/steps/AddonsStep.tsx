@@ -8,7 +8,6 @@ import {
   PERKS,
   SIMPLICITY_DISCOUNTS,
   VERIZON_ONE_ID,
-  simplicityBasePerLine,
 } from "@/config/pricing";
 import {
   APPLECARE_SERVICE_FEES,
@@ -26,10 +25,7 @@ type SectionProps = Pick<StepProps, "state" | "dispatch" | "math">;
 export default function AddonsStep({ state, dispatch, math }: StepProps) {
   return (
     <div className="grid gap-6">
-      <StepHeading
-        title="Anything else?"
-        hint="Perks are priced against what the services cost retail. Protection is Best Buy's, not Verizon's."
-      />
+      <StepHeading title="Anything else?" />
 
       {state.planTier === "simplicity" && <SimplicitySection {...{ state, dispatch, math }} />}
 
@@ -41,7 +37,7 @@ export default function AddonsStep({ state, dispatch, math }: StepProps) {
 }
 
 function SimplicitySection({ state, dispatch, math }: SectionProps) {
-  const base = simplicityBasePerLine(state.txnType);
+  const reduced = state.portIn || state.simplicityBillUploaded;
   return (
     <section>
       <div className="mb-2 flex items-baseline justify-between">
@@ -53,9 +49,11 @@ function SimplicitySection({ state, dispatch, math }: SectionProps) {
         </span>
       </div>
       <p className="mb-3 text-sm leading-relaxed text-muted">
-        {state.txnType === "new-account"
-          ? "New account switching to Verizon — $30/line before add-on discounts."
-          : "Existing customer switching from Unlimited Ultimate, Plus, or Welcome — $45/line before add-on discounts."}
+        {reduced
+          ? state.portIn
+            ? "Porting a number in — $30/line before add-on discounts."
+            : "Previous bill uploaded — $30/line before add-on discounts."
+          : "$45/line — port a number or confirm bill upload on the plan step for $30/line."}
       </p>
       <div className="grid gap-2">
         {SIMPLICITY_DISCOUNTS.map((discount) => {
@@ -90,7 +88,7 @@ function SimplicitySection({ state, dispatch, math }: SectionProps) {
       {math.simplicityDiscountMonthly > 0 && (
         <p className="mt-2 text-sm text-good">
           {money(math.simplicityDiscountMonthly)}/mo off across {state.lines}{" "}
-          line{state.lines > 1 ? "s" : ""} (base {money(base)}/line).
+          line{state.lines > 1 ? "s" : ""}.
         </p>
       )}
     </section>

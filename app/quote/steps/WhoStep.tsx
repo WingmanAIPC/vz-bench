@@ -9,7 +9,7 @@ import {
   Toggle,
 } from "@/components/ui";
 import { CARRIERS } from "@/config/pricing";
-import type { Channel, TxnType } from "@/lib/engine/types";
+import type { TxnType } from "@/lib/engine/types";
 import type { StepProps } from "@/lib/quote/stepProps";
 
 const TXN_OPTIONS: { id: TxnType; title: string; detail: string }[] = [
@@ -43,10 +43,7 @@ const TXN_OPTIONS: { id: TxnType; title: string; detail: string }[] = [
 export default function WhoStep({ state, dispatch }: StepProps) {
   return (
     <div className="grid gap-3">
-      <StepHeading
-        title="Who is this for?"
-        hint="This is the single biggest filter — most of the guide disappears once we know."
-      />
+      <StepHeading title="Who is this for?" />
 
       {TXN_OPTIONS.map((option) => (
         <Choice
@@ -102,32 +99,6 @@ export default function WhoStep({ state, dispatch }: StepProps) {
             />
           </>
         )}
-      </div>
-
-      <div className="mt-4">
-        <p className="mb-2 text-xs uppercase tracking-wider text-muted">
-          Ordering in
-        </p>
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
-          {(["coreblue", "omni"] as Channel[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => dispatch({ type: "set", patch: { channel: option } })}
-              className={`rounded-lg py-2.5 text-sm font-medium transition-colors ${
-                state.channel === option
-                  ? "bg-surface-2 text-foreground"
-                  : "text-muted hover:text-foreground"
-              }`}
-            >
-              {option === "coreblue" ? "CoreBlue" : "Omni"}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          The two channels do not carry the same offers. Pay Off Your Phone and
-          the BYOD upgrade only appear in Omni.
-        </p>
       </div>
     </div>
   );

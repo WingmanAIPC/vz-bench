@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Callout, StepHeading } from "@/components/ui";
+import { SIMPLICITY_FINANCING_TERMS } from "@/config/pricing";
 import { DEVICES, getDevice } from "@/data/devices";
 import {
   TRADE_DEVICES,
@@ -10,7 +11,7 @@ import {
 } from "@/data/tradeTiers";
 import type { DeviceKind } from "@/lib/engine/types";
 import { money } from "@/lib/quote/math";
-import type { QuoteDeviceState } from "@/lib/quote/state";
+import type { DeviceMode, QuoteDeviceState } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
 
 const KIND_LABELS: Record<DeviceKind, string> = {
@@ -23,9 +24,29 @@ const KIND_LABELS: Record<DeviceKind, string> = {
 
 const KIND_ORDER: DeviceKind[] = ["phone", "tablet", "watch", "hotspot", "other"];
 
+const MODE_OPTIONS: { id: DeviceMode; label: string; detail: string }[] = [
+  {
+    id: "keep-current",
+    label: "Keep current phone",
+    detail: "BYOD — switching carriers with the phone they already have.",
+  },
+  {
+    id: "finance",
+    label: "Finance new phone",
+    detail: "Monthly payments on the Verizon or Best Buy bill.",
+  },
+  {
+    id: "outright",
+    label: "Pay outright",
+    detail: "One-time purchase at Best Buy, before tax.",
+  },
+];
+
 export default function DevicesStep({ state, dispatch }: StepProps) {
   const [picking, setPicking] = useState(state.devices.length === 0);
   const [query, setQuery] = useState("");
+  const isSimplicity = state.planTier === "simplicity";
+  const termMonths = isSimplicity ? state.simplicityFinancingMonths : 36;
 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -48,12 +69,45 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
     <div className="grid gap-3">
       <StepHeading
         title="What are they buying?"
-        hint="Add every device on the order. Attaches like an iPad or a watch only show their offers once the phone is here too."
+        hint="Add every device on the order. For each one, say whether they are keeping their current phone, financing a new one, or paying outright."
       />
+
+      {isSimplicity && (
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <p className="mb-2 text-xs uppercase tracking-wider text-muted">
+            Simplicity financing term
+          </p>
+          <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1">
+            {SIMPLICITY_FINANCING_TERMS.map((months) => (
+              <button
+                key={months}
+                type="button"
+                onClick={() =>
+                  dispatch({
+                    type: "set",
+                    patch: { simplicityFinancingMonths: months },
+                  })
+                }
+                className={`rounded-lg py-2 text-sm font-medium transition-colors ${
+                  state.simplicityFinancingMonths === months
+                    ? "bg-background text-foreground"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {months} mo
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            Handset payments go on the Best Buy bill over the term you pick.
+          </p>
+        </div>
+      )}
 
       {state.devices.map((entry) => {
         const device = getDevice(entry.deviceId);
         if (!device) return null;
+        const mode = entry.deviceMode ?? "finance";
         return (
           <div
             key={entry.key}
@@ -73,39 +127,72 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
               </button>
             </div>
 
-            <TradeInPicker entry={entry} dispatch={dispatch} />
+            <DeviceModePicker
+              mode={mode}
+              onChange={(deviceMode) =>
+                dispatch({
+                  type: "patchDevice",
+                  key: entry.key,
+                  patch: { deviceMode },
+                })
+              }
+            />
 
-            <label className="mt-3 block">
-              <span className="mb-1.5 block text-xs uppercase tracking-wider text-muted">
-                Full retail price
-              </span>
-              <span className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2.5">
-                <span className="text-muted">$</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={entry.retail?.toString() ?? ""}
-                  onChange={(event) =>
-                    dispatch({
-                      type: "patchDevice",
-                      key: entry.key,
-                      patch: {
-                        retail: event.target.value
-                          ? Number(event.target.value)
-                          : undefined,
-                      },
-                    })
-                  }
-                  placeholder="Needed for the monthly payment"
-                  className="w-full bg-transparent outline-none placeholder:text-muted/60"
-                />
-              </span>
-            </label>
-            {entry.retail ? (
-              <p className="mt-1.5 text-xs text-muted">
-                {money(entry.retail / 36)}/mo over 36 months before credits.
+            {mode !== "keep-current" && (
+              <>
+                {mode === "finance" && <TradeInPicker entry={entry} dispatch={dispatch} />}
+
+                <label className="mt-3 block">
+                  <span className="mb-1.5 block text-xs uppercase tracking-wider text-muted">
+                    {mode === "outright" ? "Purchase price" : "Full retail price"}
+                  </span>
+                  <span className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2.5">
+                    <span className="text-muted">$</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={entry.retail?.toString() ?? ""}
+                      onChange={(event) =>
+                        dispatch({
+                          type: "patchDevice",
+                          key: entry.key,
+                          patch: {
+                            retail: event.target.value
+                              ? Number(event.target.value)
+                              : undefined,
+                          },
+                        })
+                      }
+                      placeholder={
+                        mode === "outright"
+                          ? "One-time at Best Buy"
+                          : "Needed for the monthly payment"
+                      }
+                      className="w-full bg-transparent outline-none placeholder:text-muted/60"
+                    />
+                  </span>
+                </label>
+                {entry.retail && mode === "finance" ? (
+                  <p className="mt-1.5 text-xs text-muted">
+                    {money(entry.retail / termMonths)}/mo over {termMonths} months
+                    before credits
+                    {isSimplicity ? " on the Best Buy bill" : " on Verizon"}.
+                  </p>
+                ) : null}
+                {entry.retail && mode === "outright" ? (
+                  <p className="mt-1.5 text-xs text-muted">
+                    {money(entry.retail)} one-time at Best Buy, before tax.
+                  </p>
+                ) : null}
+              </>
+            )}
+
+            {mode === "keep-current" && (
+              <p className="mt-3 text-sm text-muted">
+                No device payment — they are keeping this phone and switching
+                service only.
               </p>
-            ) : null}
+            )}
           </div>
         );
       })}
@@ -184,6 +271,39 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
           right on one offer and wrong on the next.
         </Callout>
       )}
+    </div>
+  );
+}
+
+function DeviceModePicker({
+  mode,
+  onChange,
+}: {
+  mode: DeviceMode;
+  onChange: (mode: DeviceMode) => void;
+}) {
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+        What are they doing with this device?
+      </p>
+      <div className="grid gap-1 rounded-xl bg-surface-2 p-1">
+        {MODE_OPTIONS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => onChange(option.id)}
+            className={`rounded-lg px-3 py-2.5 text-left transition-colors ${
+              mode === option.id
+                ? "bg-background text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            <span className="block text-sm font-medium">{option.label}</span>
+            <span className="mt-0.5 block text-xs text-muted">{option.detail}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
