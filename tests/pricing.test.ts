@@ -436,6 +436,70 @@ describe("the quote tape", () => {
     expect(math.membershipMonthly).toBe(0);
     expect(math.caveats).not.toContain(TOTAL_MEMBERSHIP_CAVEAT);
   });
+
+  it("charges no activation when every line keeps their current phone", () => {
+    const math = computeQuote(
+      base({
+        planTier: "ultimate",
+        txnType: "new-account",
+        lines: 2,
+        devices: [
+          { key: "a", deviceId: "iphone-17-pro", deviceMode: "keep-current", protect: false },
+          { key: "b", deviceId: "iphone-17", deviceMode: "keep-current", protect: false },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.activationTotal).toBe(0);
+  });
+
+  it("charges activation only on lines financing or buying outright", () => {
+    const math = computeQuote(
+      base({
+        planTier: "plus",
+        txnType: "new-account",
+        lines: 2,
+        devices: [
+          { key: "a", deviceId: "iphone-17-pro", deviceMode: "finance", retail: 1099.99, protect: false },
+          { key: "b", deviceId: "iphone-17", deviceMode: "keep-current", protect: false },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.activationTotal).toBe(40);
+  });
+
+  it("charges upgrade fees per new phone on upgrade transactions", () => {
+    const math = computeQuote(
+      base({
+        planTier: "welcome",
+        txnType: "upgrade",
+        lines: 1,
+        devices: [
+          { key: "a", deviceId: "iphone-17-pro", deviceMode: "finance", retail: 1099.99, protect: false },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.activationTotal).toBe(40);
+  });
+
+  it("waives activation and upgrade fees on Simplicity", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        txnType: "new-account",
+        portIn: true,
+        lines: 1,
+        devices: [
+          { key: "a", deviceId: "iphone-17-pro", deviceMode: "finance", retail: 1200, protect: false },
+        ],
+      }),
+      emptyEngine,
+    );
+    expect(math.activationTotal).toBe(0);
+    expect(math.caveats).toContain("Simplicity has no activation or upgrade fees.");
+  });
 });
 
 describe("the Simplicity discount reducer", () => {

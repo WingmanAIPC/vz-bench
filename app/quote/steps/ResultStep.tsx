@@ -229,7 +229,11 @@ export default function ResultStep({ state, engine, math, asOf }: StepProps) {
         <Stat
           label="First bill"
           value={`${money(math.firstBillLow)}–${money(math.firstBillHigh)}`}
-          detail={`Includes ${money(math.activationTotal)} in activation`}
+          detail={
+            math.activationTotal > 0
+              ? `Includes ${money(math.activationTotal)} in activation or upgrade fees`
+              : "No activation or upgrade fees on this order"
+          }
         />
         <Stat
           label={`${math.financingTermMonths} months`}

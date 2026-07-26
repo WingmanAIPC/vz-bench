@@ -93,7 +93,7 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
           {
             key: `${action.deviceId}-${Date.now().toString(36)}`,
             deviceId: action.deviceId,
-            deviceMode: state.txnType === "byod" ? "keep-current" : "finance",
+            deviceMode: "finance",
             // Prefilled from the catalogue where we could derive it. The rep
             // can overwrite it, and the result step says which ones are guesses.
             retail: getDevice(action.deviceId)?.retail,

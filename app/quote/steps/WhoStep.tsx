@@ -33,11 +33,6 @@ const TXN_OPTIONS: { id: TxnType; title: string; detail: string }[] = [
     title: "Prepaid to postpaid",
     detail: "Moving off Verizon prepaid.",
   },
-  {
-    id: "byod",
-    title: "Bring your own device",
-    detail: "Activating a phone they already own.",
-  },
 ];
 
 export default function WhoStep({ state, dispatch }: StepProps) {

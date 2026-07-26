@@ -24,7 +24,17 @@ export async function proxy(request: NextRequest) {
 
   if (!session) {
     const login = new URL("/login", request.url);
-    // Send them back where they were headed once they're in.
+    login.search = request.nextUrl.search;
+
+    // Link previews fetch the shared URL without a cookie. A 302 to /login
+    // often leaves Apple and iMessage with no HTML to read, so they never see
+    // og:image. Rewriting keeps the URL the user shared while serving login.
+    if (pathname === "/") {
+      const headers = new Headers(request.headers);
+      headers.delete(REP_HEADER);
+      return NextResponse.rewrite(login, { request: { headers } });
+    }
+
     if (pathname !== "/") login.searchParams.set("next", pathname);
     const response = NextResponse.redirect(login);
     if (token) response.cookies.delete(SESSION_COOKIE);

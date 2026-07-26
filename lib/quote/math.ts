@@ -20,7 +20,7 @@ import {
   compareProtection,
   protectionFor as deviceProtection,
 } from "@/config/protection";
-import type { EngineResult } from "@/lib/engine/types";
+import type { EngineResult, PlanTier } from "@/lib/engine/types";
 import type { QuoteDeviceState, QuoteState } from "./state";
 
 /** Rep-supplied values for things the promo guide does not carry. */
@@ -241,9 +241,7 @@ export function computeQuote(
 
   const monthlyTotal = round(verizonMonthlyTotal + bestBuyMonthlyTotal);
 
-  const activationTotal =
-    countNewLines(state) * overrides.activationPerLine +
-    countUpgrades(state) * overrides.upgradeFee;
+  const activationTotal = computeActivationTotal(state, overrides);
 
   // Verizon bills a partial month plus the month ahead on a first bill, so the
   // honest answer is a range, not a figure. Quoting a single number here is how
@@ -318,6 +316,7 @@ export function computeQuote(
       overrides,
       isSimplicity,
       bestBuyOneTimeTotal,
+      activationTotal,
     ),
   };
 }
@@ -346,13 +345,32 @@ function simplicityBaseForDiscount(state: QuoteState): number {
     : SIMPLICITY_MYPLAN_SWITCH_PER_LINE;
 }
 
-function countNewLines(state: QuoteState): number {
-  if (state.txnType === "upgrade") return 0;
-  return state.lines;
+function isMyPlan(tier: PlanTier): boolean {
+  return tier === "welcome" || tier === "plus" || tier === "ultimate";
 }
 
-function countUpgrades(state: QuoteState): number {
-  return state.txnType === "upgrade" ? Math.max(1, state.devices.length) : 0;
+/**
+ * Activation and upgrade fees apply only on myPlan (Welcome / Plus / Ultimate),
+ * only when the customer is actually taking a new phone — not when they are
+ * keeping the one they already own. Simplicity waives both fees entirely.
+ */
+function computeActivationTotal(
+  state: QuoteState,
+  overrides: QuoteOverrides,
+): number {
+  if (state.planTier === "simplicity" || !isMyPlan(state.planTier)) return 0;
+
+  let total = 0;
+  for (const device of state.devices) {
+    if (deviceMode(device) === "keep-current") continue;
+
+    if (state.txnType === "upgrade") {
+      total += overrides.upgradeFee;
+    } else if (state.txnType !== "byod") {
+      total += overrides.activationPerLine;
+    }
+  }
+  return total;
 }
 
 function caveatsFor(
@@ -363,6 +381,7 @@ function caveatsFor(
   overrides: QuoteOverrides,
   isSimplicity: boolean,
   bestBuyOneTimeTotal: number,
+  activationTotal: number,
 ): string[] {
   const caveats: string[] = [];
 
@@ -398,10 +417,23 @@ function caveatsFor(
     );
   }
 
-  if (!overrides.confirmed.includes("activationPerLine")) {
+  if (activationTotal > 0 && !overrides.confirmed.includes("activationPerLine")) {
     caveats.push(
       `Activation is assumed at $${overrides.activationPerLine}/line and has not been confirmed.`,
     );
+  }
+
+  if (
+    isMyPlan(state.planTier) &&
+    state.devices.some((d) => deviceMode(d) === "keep-current")
+  ) {
+    caveats.push(
+      "Lines keeping their current phone are excluded from activation fees.",
+    );
+  }
+
+  if (state.planTier === "simplicity") {
+    caveats.push("Simplicity has no activation or upgrade fees.");
   }
 
   if (state.membership === "total" && state.devices.some((d) => d.protect)) {

@@ -14,7 +14,13 @@ const geistMono = Geist_Mono({
 
 const siteUrl =
   process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
+
+const ogImage = new URL("/og-image.png", siteUrl).toString();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -29,11 +35,14 @@ export const metadata: Metadata = {
     description: "Eligibility, quotes, and comp for the floor.",
     siteName: "Verizon Bench",
     type: "website",
+    url: siteUrl,
     images: [
       {
-        url: "/og-image.png",
+        url: ogImage,
+        secureUrl: ogImage,
         width: 1376,
         height: 768,
+        type: "image/png",
         alt: "Verizon Bench — eligibility, quotes, and comp for the floor",
       },
     ],
@@ -42,7 +51,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Verizon Bench",
     description: "Eligibility, quotes, and comp for the floor.",
-    images: ["/og-image.png"],
+    images: [ogImage],
   },
 };
 
