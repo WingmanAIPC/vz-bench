@@ -7,6 +7,8 @@ import {
   MOBILE_HOME_DISCOUNT,
   PERKS,
   SIMPLICITY_DISCOUNTS,
+  VERIZON_ONE_ID,
+  simplicityBasePerLine,
 } from "@/config/pricing";
 import {
   APPLECARE_SERVICE_FEES,
@@ -39,16 +41,22 @@ export default function AddonsStep({ state, dispatch, math }: StepProps) {
 }
 
 function SimplicitySection({ state, dispatch, math }: SectionProps) {
+  const base = simplicityBasePerLine(state.txnType);
   return (
     <section>
       <div className="mb-2 flex items-baseline justify-between">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted">
-          Simplicity discounts
+          Simplicity rate
         </h3>
         <span className="text-sm tabular-nums text-muted">
           {money(math.simplicityPerLine)}/line
         </span>
       </div>
+      <p className="mb-3 text-sm leading-relaxed text-muted">
+        {state.txnType === "new-account"
+          ? "New account switching to Verizon — $30/line before add-on discounts."
+          : "Existing customer switching from Unlimited Ultimate, Plus, or Welcome — $45/line before add-on discounts."}
+      </p>
       <div className="grid gap-2">
         {SIMPLICITY_DISCOUNTS.map((discount) => {
           const selected = state.simplicityDiscounts.includes(discount.id);
@@ -69,9 +77,7 @@ function SimplicitySection({ state, dispatch, math }: SectionProps) {
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium">{discount.name}</span>
                 <span className="shrink-0 text-sm tabular-nums text-good">
-                  {discount.perLine
-                    ? `−${money(discount.perLine)}/line`
-                    : `−${discount.percent}%`}
+                  −{discount.percent}%
                 </span>
               </div>
               <p className="mt-1 text-xs leading-relaxed text-muted">
@@ -84,7 +90,7 @@ function SimplicitySection({ state, dispatch, math }: SectionProps) {
       {math.simplicityDiscountMonthly > 0 && (
         <p className="mt-2 text-sm text-good">
           {money(math.simplicityDiscountMonthly)}/mo off across {state.lines}{" "}
-          line{state.lines > 1 ? "s" : ""}.
+          line{state.lines > 1 ? "s" : ""} (base {money(base)}/line).
         </p>
       )}
     </section>
@@ -156,6 +162,9 @@ function Protection({ state, dispatch, math }: SectionProps) {
         </p>
       ) : (
         <>
+          <p className="mb-3 text-xs text-muted">
+            Optional — tap a device again to remove coverage.
+          </p>
           <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
             {(["basic", "complete"] as const).map((level) => (
               <button
@@ -199,28 +208,42 @@ function Protection({ state, dispatch, math }: SectionProps) {
                       : "border-border bg-surface hover:bg-surface-2"
                   }`}
                 >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-sm font-medium">{device?.name}</span>
-                    {entry.protect && plan && (
-                      <span className="shrink-0 text-sm tabular-nums">
-                        {money(plan.monthly)}/mo
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm font-medium">
+                          {device?.name}
+                        </span>
+                        {entry.protect && plan && (
+                          <span className="shrink-0 text-sm tabular-nums">
+                            {money(plan.monthly)}/mo
+                          </span>
+                        )}
+                      </div>
+                      {entry.protect && plan ? (
+                        <p className="mt-1 text-xs text-muted">
+                          {plan.planName} · {plan.detail}
+                          {plan.assumed && (
+                            <span className="text-warn"> Price assumed.</span>
+                          )}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-xs text-muted">
+                          {entry.protect
+                            ? "No price on this device, so no band could be worked out."
+                            : "Not covered."}
+                        </p>
+                      )}
+                    </div>
+                    {entry.protect && (
+                      <span
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface-2 text-xs text-muted"
+                        aria-hidden
+                      >
+                        ×
                       </span>
                     )}
                   </div>
-                  {entry.protect && plan ? (
-                    <p className="mt-1 text-xs text-muted">
-                      {plan.planName} · {plan.detail}
-                      {plan.assumed && (
-                        <span className="text-warn"> Price assumed.</span>
-                      )}
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-xs text-muted">
-                      {entry.protect
-                        ? "No price on this device, so no band could be worked out."
-                        : "Not covered."}
-                    </p>
-                  )}
                 </button>
               );
             })}
@@ -332,6 +355,12 @@ function HomeInternet({ state, dispatch, math }: SectionProps) {
       <div className="grid gap-2">
         {HOME_INTERNET.map((plan) => {
           const selected = state.homeInternet === plan.id;
+          const isBundle = plan.isBundle;
+          const price = isBundle
+            ? plan.withMobile
+            : state.lines > 0
+              ? plan.withMobile
+              : plan.standalone;
           return (
             <button
               key={plan.id}
@@ -352,24 +381,43 @@ function HomeInternet({ state, dispatch, math }: SectionProps) {
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium">{plan.name}</span>
                 <span className="shrink-0 text-right tabular-nums">
-                  <span className="text-sm font-semibold">
-                    {money(plan.withMobile)}
-                  </span>
+                  <span className="text-sm font-semibold">{money(price)}</span>
                   <span className="text-xs text-muted">/mo</span>
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted">
-                {plan.speeds} · {plan.priceLock} ·{" "}
-                <span className="text-good">
-                  {money(MOBILE_HOME_DISCOUNT)} off with a mobile line
-                </span>
+                {plan.speeds} · {plan.priceLock}
+                {!isBundle && state.lines > 0 && (
+                  <>
+                    {" · "}
+                    <span className="text-good">
+                      {money(MOBILE_HOME_DISCOUNT)} off with a mobile line
+                    </span>
+                  </>
+                )}
               </p>
+              {isBundle && (
+                <p className="mt-1 text-xs text-good">
+                  Simplicity line + home internet · taxes & fees included
+                </p>
+              )}
             </button>
           );
         })}
       </div>
 
-      {math.homeInternet && (
+      {math.verizonOneMonthly > 0 && (
+        <div className="mt-2">
+          <Callout title="Verizon One">
+            {money(math.verizonOneMonthly)}/mo with Auto Pay — one Simplicity
+            line and home internet on one bill.
+            {state.lines > 1 &&
+              ` Additional lines at ${money(math.simplicityPerLine)}/line.`}
+          </Callout>
+        </div>
+      )}
+
+      {math.homeInternet && math.homeInternet.id !== VERIZON_ONE_ID && (
         <div className="mt-2">
           <Callout title={math.homeInternet.name}>
             {math.homeInternet.highlights.join(" · ")}. {HOME_INTERNET_NOTE}

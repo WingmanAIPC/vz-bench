@@ -1,4 +1,3 @@
-import { SIMPLICITY_EXCLUSIVE } from "@/config/pricing";
 import type { ProtectionLevel } from "@/config/protection";
 import { getDevice } from "@/data/devices";
 import type {
@@ -116,27 +115,12 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
 
     case "toggleSimplicityDiscount": {
       const has = state.simplicityDiscounts.includes(action.id);
-      if (has) {
-        return {
-          ...state,
-          simplicityDiscounts: state.simplicityDiscounts.filter(
-            (d) => d !== action.id,
-          ),
-        };
-      }
-      // Switch & Save and Bring a Number are the same $15 and are mutually
-      // exclusive, so picking one clears the other rather than stacking to $30.
-      const clearing = SIMPLICITY_EXCLUSIVE.includes(
-        action.id as (typeof SIMPLICITY_EXCLUSIVE)[number],
-      )
-        ? state.simplicityDiscounts.filter(
-            (d) =>
-              !SIMPLICITY_EXCLUSIVE.includes(
-                d as (typeof SIMPLICITY_EXCLUSIVE)[number],
-              ),
-          )
-        : state.simplicityDiscounts;
-      return { ...state, simplicityDiscounts: [...clearing, action.id] };
+      return {
+        ...state,
+        simplicityDiscounts: has
+          ? state.simplicityDiscounts.filter((d) => d !== action.id)
+          : [...state.simplicityDiscounts, action.id],
+      };
     }
 
     case "toggleNote":

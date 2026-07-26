@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   HOME_INTERNET,
   MOBILE_HOME_DISCOUNT,
-  SIMPLICITY_BASE_PER_LINE,
+  SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
+  SIMPLICITY_NEW_ACCOUNT_PER_LINE,
+  VERIZON_ONE_ID,
   growthDiscount,
   planPrice,
   simplicityDeviceTier,
@@ -20,26 +22,27 @@ import { computeQuote } from "@/lib/quote/math";
 import { INITIAL_STATE, type QuoteState, quoteReducer } from "@/lib/quote/state";
 
 describe("Simplicity", () => {
-  it("is flat per line at every line count", () => {
+  it("is flat per line at every line count in the plan table", () => {
     for (const lines of [1, 2, 3, 4, 5]) {
       expect(planPrice("simplicity", lines)?.perLine).toBe(
-        SIMPLICITY_BASE_PER_LINE,
+        SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
       );
     }
   });
 
-  it("reaches the worksheet's advertised prices", () => {
-    // $45 base, $30 with Switch & Save, $27 once Those Who Serve comes off.
-    expect(simplicityPerLine([])).toBe(45);
-    expect(simplicityPerLine(["switch-save"])).toBe(30);
-    expect(simplicityPerLine(["those-who-serve"])).toBe(40.5);
-    expect(simplicityPerLine(["switch-save", "those-who-serve"])).toBe(27);
+  it("charges $30/line for new accounts switching to Verizon", () => {
+    expect(simplicityPerLine([], "new-account")).toBe(
+      SIMPLICITY_NEW_ACCOUNT_PER_LINE,
+    );
+    expect(simplicityPerLine(["those-who-serve"], "new-account")).toBe(27);
   });
 
-  it("treats Bring a Number as the same $15 as Switch & Save", () => {
-    expect(simplicityPerLine(["bring-a-number"])).toBe(
-      simplicityPerLine(["switch-save"]),
+  it("charges $45/line for existing customers switching from myPlan", () => {
+    expect(simplicityPerLine([], "aal")).toBe(SIMPLICITY_MYPLAN_SWITCH_PER_LINE);
+    expect(simplicityPerLine([], "upgrade")).toBe(
+      SIMPLICITY_MYPLAN_SWITCH_PER_LINE,
     );
+    expect(simplicityPerLine(["those-who-serve"], "aal")).toBe(40.5);
   });
 
   it("puts an $830 phone in Plus and a $1,200 phone in Pro", () => {
@@ -160,19 +163,46 @@ describe("the quote tape", () => {
     ...patch,
   });
 
-  it("prices a Simplicity account off the discounted per-line figure", () => {
+  it("prices a new-account Simplicity quote at $30/line", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
+        txnType: "new-account",
         lines: 3,
-        simplicityDiscounts: ["switch-save"],
       }),
       emptyEngine,
     );
     expect(math.planPerLine).toBe(30);
     expect(math.planTotal).toBe(90);
-    // $15 off each of three lines.
-    expect(math.simplicityDiscountMonthly).toBe(45);
+    expect(math.simplicityDiscountMonthly).toBe(0);
+  });
+
+  it("prices an existing-customer Simplicity quote at $45/line", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        txnType: "aal",
+        lines: 2,
+      }),
+      emptyEngine,
+    );
+    expect(math.planPerLine).toBe(45);
+    expect(math.planTotal).toBe(90);
+  });
+
+  it("applies Those Who Serve on top of the txn-type base rate", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        txnType: "new-account",
+        lines: 2,
+        simplicityDiscounts: ["those-who-serve"],
+      }),
+      emptyEngine,
+    );
+    expect(math.planPerLine).toBe(27);
+    expect(math.planTotal).toBe(54);
+    expect(math.simplicityDiscountMonthly).toBe(6);
   });
 
   it("leaves myPlan alone when Simplicity discounts are somehow set", () => {
@@ -180,7 +210,7 @@ describe("the quote tape", () => {
       base({
         planTier: "ultimate",
         lines: 2,
-        simplicityDiscounts: ["switch-save"],
+        simplicityDiscounts: ["those-who-serve"],
       }),
       emptyEngine,
     );
@@ -192,8 +222,8 @@ describe("the quote tape", () => {
     const math = computeQuote(
       base({
         planTier: "simplicity",
+        txnType: "new-account",
         lines: 2,
-        simplicityDiscounts: ["switch-save"],
         homeInternet: "5g-home-plus",
       }),
       emptyEngine,
@@ -201,8 +231,7 @@ describe("the quote tape", () => {
     const summed = math.savingsBreakdown.reduce((s, l) => s + l.monthly, 0);
     expect(math.savingsMonthly).toBeCloseTo(summed, 2);
     expect(math.savingsAnnual).toBeCloseTo(math.savingsMonthly * 12, 2);
-    // $30 of Simplicity discount plus the $15 mobile+home discount.
-    expect(math.savingsMonthly).toBe(45);
+    expect(math.savingsMonthly).toBe(15);
   });
 
   it("charges the with-mobile home internet rate when there are lines", () => {
@@ -212,6 +241,34 @@ describe("the quote tape", () => {
     );
     expect(math.homeInternetMonthly).toBe(60);
     expect(math.homeInternetSavings).toBe(15);
+  });
+
+  it("bundles Verizon One at $70 for one Simplicity line plus home internet", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        txnType: "new-account",
+        lines: 1,
+        homeInternet: VERIZON_ONE_ID,
+      }),
+      emptyEngine,
+    );
+    expect(math.planTotal).toBe(0);
+    expect(math.verizonOneMonthly).toBe(70);
+    expect(math.monthlyTotal).toBe(70);
+  });
+
+  it("adds extra Simplicity lines on top of Verizon One", () => {
+    const math = computeQuote(
+      base({
+        planTier: "simplicity",
+        txnType: "new-account",
+        lines: 3,
+        homeInternet: VERIZON_ONE_ID,
+      }),
+      emptyEngine,
+    );
+    expect(math.verizonOneMonthly).toBe(130);
   });
 
   it("warns that the Total membership has to stay active", () => {
@@ -239,36 +296,33 @@ describe("the quote tape", () => {
 });
 
 describe("the Simplicity discount reducer", () => {
-  it("swaps Switch & Save for Bring a Number rather than stacking them", () => {
-    const withSwitch = quoteReducer(INITIAL_STATE, {
-      type: "toggleSimplicityDiscount",
-      id: "switch-save",
-    });
-    const swapped = quoteReducer(withSwitch, {
-      type: "toggleSimplicityDiscount",
-      id: "bring-a-number",
-    });
-    expect(swapped.simplicityDiscounts).toEqual(["bring-a-number"]);
-    expect(simplicityPerLine(swapped.simplicityDiscounts)).toBe(30);
-  });
-
-  it("lets Those Who Serve stack on top of the $15", () => {
-    let state = quoteReducer(INITIAL_STATE, {
-      type: "toggleSimplicityDiscount",
-      id: "switch-save",
-    });
-    state = quoteReducer(state, {
+  it("toggles Those Who Serve on and off", () => {
+    const withDiscount = quoteReducer(INITIAL_STATE, {
       type: "toggleSimplicityDiscount",
       id: "those-who-serve",
     });
-    expect(simplicityPerLine(state.simplicityDiscounts)).toBe(27);
+    expect(withDiscount.simplicityDiscounts).toEqual(["those-who-serve"]);
+    expect(simplicityPerLine(withDiscount.simplicityDiscounts, "new-account")).toBe(
+      27,
+    );
+
+    const cleared = quoteReducer(withDiscount, {
+      type: "toggleSimplicityDiscount",
+      id: "those-who-serve",
+    });
+    expect(cleared.simplicityDiscounts).toEqual([]);
   });
 });
 
 describe("home internet", () => {
-  it("discounts every tier by the same $15 for having mobile", () => {
-    for (const plan of HOME_INTERNET) {
+  it("discounts every non-bundle tier by the same $15 for having mobile", () => {
+    for (const plan of HOME_INTERNET.filter((p) => !p.isBundle)) {
       expect(plan.standalone - plan.withMobile).toBe(MOBILE_HOME_DISCOUNT);
     }
+  });
+
+  it("includes VHI Lite Extra and Verizon One", () => {
+    expect(HOME_INTERNET.some((p) => p.id === "vhi-lite-extra")).toBe(true);
+    expect(HOME_INTERNET.some((p) => p.id === VERIZON_ONE_ID)).toBe(true);
   });
 });

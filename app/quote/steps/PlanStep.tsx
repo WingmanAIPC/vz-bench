@@ -7,6 +7,7 @@ import {
   PLAN_LABELS,
   incrementalLineCost,
   planPrice,
+  simplicityPerLine,
 } from "@/config/pricing";
 import { runEngine } from "@/lib/engine";
 import type { PlanTier } from "@/lib/engine/types";
@@ -44,7 +45,21 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
       />
 
       {TIERS.map((tier) => {
-        const price = planPrice(tier, state.lines);
+        const price =
+          tier === "simplicity"
+            ? {
+                perLine: simplicityPerLine(
+                  state.simplicityDiscounts,
+                  state.txnType,
+                ),
+                total:
+                  simplicityPerLine(
+                    state.simplicityDiscounts,
+                    state.txnType,
+                  ) * state.lines,
+                estimated: false,
+              }
+            : planPrice(tier, state.lines);
         const credit = creditByTier[tier];
         const selected = state.planTier === tier;
         const behind = bestCredit - credit;
@@ -99,10 +114,12 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
 
       {state.planTier === "simplicity" && (
         <Callout title="Simplicity prices differently">
-          Flat per line at any count, and the Switch & Save, Bring a Number and
-          Those Who Serve discounts come off in the add-ons step. It does not
-          qualify for in-market device offers, and handsets go on a Simplicity
-          Plus or Pro tier rather than a normal device payment.
+          {state.txnType === "new-account"
+            ? "New accounts switching to Verizon pay $30/line. Those Who Serve is an extra 10% off in add-ons."
+            : "Existing customers moving off Unlimited Ultimate, Plus, or Welcome pay $45/line. Those Who Serve is an extra 10% off in add-ons."}{" "}
+          Handsets go on a Simplicity Plus or Pro tier rather than a normal
+          device payment, and Simplicity does not qualify for in-market device
+          offers.
         </Callout>
       )}
 
