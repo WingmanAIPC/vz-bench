@@ -15,7 +15,7 @@ type Phase =
   | { kind: "error"; message: string };
 
 /**
- * Saves the quote against the signed-in rep.
+ * Completes the quote against the signed-in rep.
  *
  * The headline numbers go up with the inputs, frozen. Promos turn over weekly,
  * so recomputing this quote in three weeks would quietly disagree with the
@@ -34,8 +34,15 @@ export default function SaveQuote({
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [label, setLabel] = useState("");
+  const [phone, setPhone] = useState("");
 
   const save = async () => {
+    const trimmed = label.trim();
+    if (!trimmed) {
+      setPhase({ kind: "error", message: "Add a name so you can find this quote later." });
+      return;
+    }
+
     setPhase({ kind: "saving" });
 
     const snapshot = {
@@ -56,7 +63,13 @@ export default function SaveQuote({
       const response = await fetch("/api/quotes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state, snapshot, asOf, customerLabel: label }),
+        body: JSON.stringify({
+          state,
+          snapshot,
+          asOf,
+          customerLabel: trimmed,
+          phone: phone.trim() || undefined,
+        }),
       });
 
       if (!response.ok) {
@@ -80,8 +93,8 @@ export default function SaveQuote({
   if (phase.kind === "saved") {
     return (
       <div className="rounded-xl border border-good/30 bg-good/10 p-3.5 text-sm text-good">
-        Saved{label ? ` as “${label}”` : ""}. It will be there when they call
-        back.
+        Completed for &ldquo;{label.trim()}&rdquo;. Find it under My month on the
+        home screen.
       </div>
     );
   }
@@ -90,15 +103,28 @@ export default function SaveQuote({
     return (
       <div className="grid gap-2 rounded-xl border border-border bg-surface p-3.5">
         <label className="text-sm text-muted" htmlFor="quote-label">
-          Who is this for?
+          Customer name
         </label>
         <input
           id="quote-label"
           value={label}
           onChange={(event) => setLabel(event.target.value)}
-          placeholder="Name, or anything you'll recognise"
+          placeholder="Who is this quote for?"
           maxLength={120}
           autoFocus
+          className="w-full rounded-lg bg-surface-2 px-3 py-2.5 text-base outline-none placeholder:text-muted/60"
+        />
+        <label className="mt-1 text-sm text-muted" htmlFor="quote-phone">
+          Phone <span className="text-muted/70">(optional, for follow-up)</span>
+        </label>
+        <input
+          id="quote-phone"
+          type="tel"
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+          placeholder="(555) 555-5555"
+          maxLength={30}
+          autoComplete="tel"
           className="w-full rounded-lg bg-surface-2 px-3 py-2.5 text-base outline-none placeholder:text-muted/60"
         />
         <div className="grid grid-cols-2 gap-2">
@@ -114,9 +140,9 @@ export default function SaveQuote({
             type="button"
             onClick={save}
             disabled={phase.kind === "saving"}
-            className="rounded-lg bg-accent py-2.5 text-sm font-medium text-accent-foreground disabled:opacity-50"
+            className="rounded-lg bg-good py-2.5 text-sm font-medium text-background disabled:opacity-50"
           >
-            {phase.kind === "saving" ? "Saving…" : "Save"}
+            {phase.kind === "saving" ? "Saving…" : "Complete"}
           </button>
         </div>
       </div>
@@ -128,9 +154,9 @@ export default function SaveQuote({
       <button
         type="button"
         onClick={() => setPhase({ kind: "naming" })}
-        className="rounded-xl border border-border py-3.5 text-sm font-medium transition-colors active:bg-surface-2"
+        className="rounded-xl bg-good py-3.5 text-sm font-medium text-background transition-opacity active:opacity-90"
       >
-        Save quote
+        Complete quote
       </button>
       {phase.kind === "error" && (
         <p className="text-sm text-warn">{phase.message}</p>

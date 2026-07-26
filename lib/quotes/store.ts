@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/server";
 import type { QuoteState } from "@/lib/quote/state";
+import type { QuoteOutcome } from "./outcome";
 
 /**
  * The numbers as they were quoted, frozen at save time.
@@ -27,6 +28,9 @@ export interface SavedQuote {
   createdAt: string;
   asOf: string;
   customerLabel: string | null;
+  outcome: QuoteOutcome;
+  phone: string | null;
+  followUpAt: string | null;
   state: QuoteState;
   snapshot: QuoteSnapshot;
 }
@@ -35,8 +39,16 @@ export interface SaveQuoteInput {
   rep: string;
   asOf: string;
   customerLabel?: string;
+  phone?: string;
   state: QuoteState;
   snapshot: QuoteSnapshot;
+}
+
+export interface UpdateQuoteInput {
+  customerLabel?: string | null;
+  outcome?: QuoteOutcome;
+  phone?: string | null;
+  followUpAt?: string | null;
 }
 
 /** Postgres row shape, kept separate from the camelCase app type. */
@@ -46,6 +58,9 @@ interface QuoteRow {
   created_at: string;
   as_of: string;
   customer_label: string | null;
+  outcome: QuoteOutcome;
+  phone: string | null;
+  follow_up_at: string | null;
   state: QuoteState;
   snapshot: QuoteSnapshot;
 }
@@ -57,6 +72,9 @@ function toSavedQuote(row: QuoteRow): SavedQuote {
     createdAt: row.created_at,
     asOf: row.as_of,
     customerLabel: row.customer_label,
+    outcome: row.outcome ?? "pending",
+    phone: row.phone,
+    followUpAt: row.follow_up_at,
     state: row.state,
     snapshot: row.snapshot,
   };
@@ -85,6 +103,8 @@ export async function saveQuote(
       rep: input.rep,
       as_of: input.asOf,
       customer_label: input.customerLabel?.trim() || null,
+      phone: input.phone?.trim() || null,
+      outcome: "pending",
       state: input.state,
       snapshot: input.snapshot,
     })
@@ -119,6 +139,69 @@ export async function listQuotes(
 
   if (error) return { ok: false, error: error.message };
   return { ok: true, data: (data as QuoteRow[]).map(toSavedQuote) };
+}
+
+export async function getQuote(
+  rep: string,
+  id: string,
+  client: SupabaseClient | null = getSupabase(),
+): Promise<StoreResult<SavedQuote | null>> {
+  const supabase = client;
+  if (!supabase) {
+    return { ok: false, error: "Supabase is not configured." };
+  }
+
+  const { data, error } = await supabase
+    .from("saved_quotes")
+    .select()
+    .eq("rep", rep)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: true, data: null };
+  return { ok: true, data: toSavedQuote(data as QuoteRow) };
+}
+
+export async function updateQuote(
+  rep: string,
+  id: string,
+  patch: UpdateQuoteInput,
+  client: SupabaseClient | null = getSupabase(),
+): Promise<StoreResult<SavedQuote>> {
+  const supabase = client;
+  if (!supabase) {
+    return { ok: false, error: "Supabase is not configured." };
+  }
+
+  const row: Record<string, unknown> = {};
+  if ("customerLabel" in patch) {
+    row.customer_label = patch.customerLabel?.trim() || null;
+  }
+  if ("outcome" in patch && patch.outcome !== undefined) {
+    row.outcome = patch.outcome;
+  }
+  if ("phone" in patch) {
+    row.phone = patch.phone?.trim() || null;
+  }
+  if ("followUpAt" in patch) {
+    row.follow_up_at = patch.followUpAt || null;
+  }
+
+  if (Object.keys(row).length === 0) {
+    return { ok: false, error: "Nothing to update." };
+  }
+
+  const { data, error } = await supabase
+    .from("saved_quotes")
+    .update(row)
+    .eq("rep", rep)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: toSavedQuote(data as QuoteRow) };
 }
 
 export async function deleteQuote(

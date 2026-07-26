@@ -1,4 +1,5 @@
 import { INITIAL_STATE, type QuoteDeviceState, type QuoteState } from "@/lib/quote/state";
+import { QUOTE_OUTCOMES, type QuoteOutcome } from "./outcome";
 import type { QuoteSnapshot } from "./store";
 
 /**
@@ -142,4 +143,28 @@ export function parseAsOf(value: unknown): string {
   return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)
     ? raw
     : new Date().toISOString().slice(0, 10);
+}
+
+/** ISO date or null. Invalid values become null. */
+export function parseFollowUpAt(value: unknown): string | null {
+  const raw = str(value, 10);
+  return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+
+export function parseOutcome(value: unknown): QuoteOutcome | null {
+  return typeof value === "string" &&
+    (QUOTE_OUTCOMES as readonly string[]).includes(value)
+    ? (value as QuoteOutcome)
+    : null;
+}
+
+/** Keeps digits and common phone punctuation; caps length. */
+export function parsePhone(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().slice(0, 30);
+  if (!trimmed) return null;
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length < 7) return null;
+  return trimmed;
 }
