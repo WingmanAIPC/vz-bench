@@ -202,7 +202,16 @@ function PromoCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold tracking-tight">{promo.title}</span>
-            {promo.endingSoon && !promo.expired && (
+            {!promo.expired && daysLeft !== null && (
+              <Tag tone="warn">
+                {daysLeft <= 0
+                  ? "ends today"
+                  : daysLeft === 1
+                    ? "ends in 1 day"
+                    : `ends in ${daysLeft} days`}
+              </Tag>
+            )}
+            {!promo.expired && daysLeft === null && promo.endingSoon && (
               <Tag tone="warn">ending soon</Tag>
             )}
             {promo.valuesPending && (
@@ -217,9 +226,6 @@ function PromoCard({
             {promo.indirectOst && promo.indirectOst !== promo.ost
               ? ` · Indirect ${promo.indirectOst}`
               : ""}
-            {daysLeft !== null &&
-              !promo.expired &&
-              ` · ${daysLeft <= 0 ? "ends today" : `${daysLeft}d left`}`}
             {promo.expired && ` · ended ${promo.effectiveThrough}`}
           </p>
         </div>
