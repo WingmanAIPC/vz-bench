@@ -643,6 +643,26 @@ describe("the Simplicity discount reducer", () => {
   });
 });
 
+describe("plan family toggle", () => {
+  it("can switch from Simplicity back to myPlans", () => {
+    const onSimplicity = quoteReducer(INITIAL_STATE, {
+      type: "set",
+      patch: { planFamily: "simplicity" },
+    });
+    expect(onSimplicity.planFamily).toBe("simplicity");
+    expect(onSimplicity.planTier).toBe("simplicity");
+    expect(onSimplicity.linePlans).toEqual([]);
+
+    const back = quoteReducer(onSimplicity, {
+      type: "set",
+      patch: { planFamily: "myplan" },
+    });
+    expect(back.planFamily).toBe("myplan");
+    expect(back.planTier).not.toBe("simplicity");
+    expect(back.linePlans).toHaveLength(back.lines);
+  });
+});
+
 describe("home internet", () => {
   it("discounts every non-bundle tier by the same $15 for having mobile", () => {
     for (const plan of HOME_INTERNET.filter((p) => !p.isBundle)) {

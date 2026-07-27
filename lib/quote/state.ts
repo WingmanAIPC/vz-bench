@@ -154,13 +154,21 @@ export function normalizePlanFields(
     return { planFamily, linePlans, planTier, lines };
   }
 
-  if (planFamily === "simplicity" || planTier === "simplicity") {
+  // Explicit Simplicity family (or legacy planTier-only switch) wins.
+  // Do NOT trap on a leftover planTier === "simplicity" when the rep is
+  // switching back to myPlans — that made the myPlans toggle a no-op.
+  if (planFamily === "simplicity") {
     return {
       planFamily: "simplicity",
       linePlans: [],
       planTier: "simplicity",
       lines,
     };
+  }
+
+  // Leaving Simplicity: drop the simplicity planTier so fill/highest work.
+  if (planTier === "simplicity") {
+    planTier = "ultimate";
   }
 
   const fill: MyPlanTier =
