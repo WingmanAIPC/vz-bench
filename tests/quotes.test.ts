@@ -14,6 +14,8 @@ describe("parseQuoteState", () => {
     const state = {
       ...INITIAL_STATE,
       lines: 3,
+      planFamily: "simplicity" as const,
+      linePlans: [] as const,
       planTier: "simplicity" as const,
       currentCarrier: "AT&T",
       currentBill: 180,

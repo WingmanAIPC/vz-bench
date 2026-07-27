@@ -1,20 +1,35 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DeviceBadge from "@/components/DeviceBadge";
 import { Callout, StepHeading } from "@/components/ui";
-import { SIMPLICITY_FINANCING_TERMS } from "@/config/pricing";
+import {
+  MYPLAN_TIER_ORDER,
+  PLAN_LABELS,
+  SIMPLICITY_FINANCING_TERMS,
+} from "@/config/pricing";
 import { DEVICES, getDevice } from "@/data/devices";
+import {
+  BUY_PHONE_DEVICES,
+  currentPhoneLabel,
+  getCurrentPhoneOption,
+  searchCurrentPhones,
+} from "@/data/phoneCatalog";
 import {
   TRADE_DEVICES,
   getTradeDevice,
   tradeTierSummary,
 } from "@/data/tradeTiers";
-import type { DeviceKind } from "@/lib/engine/types";
+import type { Brand, DeviceKind, PlanTier } from "@/lib/engine/types";
 import { money } from "@/lib/quote/math";
-import type { DeviceMode, QuoteDeviceState } from "@/lib/quote/state";
+import {
+  CUSTOMER_PHONE_ID,
+  type DeviceIntent,
+  type DeviceMode,
+  type QuoteDeviceState,
+  deviceRole,
+} from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
-
 const KIND_LABELS: Record<DeviceKind, string> = {
   phone: "Phones",
   tablet: "Tablets",
@@ -23,66 +38,48 @@ const KIND_LABELS: Record<DeviceKind, string> = {
   other: "Other",
 };
 
-const KIND_ORDER: DeviceKind[] = ["phone", "tablet", "watch", "hotspot", "other"];
+const CONNECTED_KINDS: DeviceKind[] = ["tablet", "watch", "hotspot", "other"];
 
-const MODE_OPTIONS: { id: DeviceMode; label: string; detail: string }[] = [
-  {
-    id: "keep-current",
-    label: "Keep current phone",
-    detail: "BYOD — switching carriers with the phone they already have.",
-  },
-  {
-    id: "finance",
-    label: "Finance new phone",
-    detail: "Monthly payments on the Verizon or Best Buy bill.",
-  },
-  {
-    id: "outright",
-    label: "Pay outright",
-    detail: "One-time purchase at Best Buy, before tax.",
-  },
+const BRAND_FILTERS: { id: Brand | "all"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "apple", label: "Apple" },
+  { id: "samsung", label: "Samsung" },
+  { id: "google", label: "Google" },
+  { id: "motorola", label: "Motorola" },
 ];
 
 export default function DevicesStep({ state, dispatch }: StepProps) {
-  const [picking, setPicking] = useState(state.devices.length === 0);
-  const [query, setQuery] = useState("");
-  const isSimplicity = state.planTier === "simplicity";
+  const isSimplicity = state.planFamily === "simplicity";
   const termMonths = isSimplicity ? state.simplicityFinancingMonths : 36;
 
-  const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return DEVICES.filter(
-      (d) => !needle || d.name.toLowerCase().includes(needle),
-    );
-  }, [query]);
+  useEffect(() => {
+    dispatch({ type: "ensurePhoneLines" });
+  }, [dispatch, state.lines, state.planFamily, state.linePlans.length]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<DeviceKind, typeof DEVICES>();
-    for (const device of matches) {
-      const list = map.get(device.kind) ?? [];
-      list.push(device);
-      map.set(device.kind, list);
-    }
-    return map;
-  }, [matches]);
+  const phoneLines = state.devices
+    .filter((d) => deviceRole(d) === "line")
+    .sort((a, b) => (a.lineIndex ?? 0) - (b.lineIndex ?? 0));
+
+  const connected = state.devices.filter((d) => deviceRole(d) === "connected");
+
+  const [addingConnected, setAddingConnected] = useState(false);
+  const [connectedQuery, setConnectedQuery] = useState("");
+
+  const connectedMatches = useMemo(() => {
+    const needle = connectedQuery.trim().toLowerCase();
+    return DEVICES.filter(
+      (d) =>
+        CONNECTED_KINDS.includes(d.kind) &&
+        (!needle || d.name.toLowerCase().includes(needle)),
+    );
+  }, [connectedQuery]);
 
   return (
     <div className="grid gap-3">
       <StepHeading
-        title="What are they buying?"
-        hint="Add every device on the order. For each one, say whether they are keeping their current phone, financing a new one, or paying outright."
+        title="What phones do they have?"
+        hint="For each line, start with the phone they use today — then say if they are bringing it, keeping it, or upgrading."
       />
-
-      {state.devices.some((d) => {
-        const kind = getDevice(d.deviceId)?.kind;
-        return kind === "tablet" || kind === "watch";
-      }) && (
-        <Callout title="Connected-device service">
-          Tablets and watches are not smartphone lines. Go back to Plan to pick
-          the tablet tier (Welcome / Unlimited / Plus). Watches always use
-          Number Share; 50% seats come from the phone plan automatically.
-        </Callout>
-      )}
 
       {isSimplicity && (
         <div className="rounded-2xl border border-border bg-surface p-4">
@@ -116,10 +113,21 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
         </div>
       )}
 
-      {state.devices.map((entry) => {
+      {phoneLines.map((entry, index) => (
+        <PhoneLineCard
+          key={entry.key}
+          entry={entry}
+          lineNumber={index + 1}
+          state={state}
+          dispatch={dispatch}
+          termMonths={termMonths}
+          isSimplicity={isSimplicity}
+        />
+      ))}
+
+      {connected.map((entry) => {
         const device = getDevice(entry.deviceId);
         if (!device) return null;
-        const mode = entry.deviceMode ?? "finance";
         return (
           <div
             key={entry.key}
@@ -135,153 +143,83 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
               </div>
               <button
                 type="button"
-                onClick={() => dispatch({ type: "removeDevice", key: entry.key })}
+                onClick={() =>
+                  dispatch({ type: "removeDevice", key: entry.key })
+                }
                 className="rounded-lg px-2 py-1 text-sm text-muted transition-colors hover:text-accent"
               >
                 Remove
               </button>
             </div>
-
-            <DeviceModePicker
-              mode={mode}
-              onChange={(deviceMode) =>
-                dispatch({
-                  type: "patchDevice",
-                  key: entry.key,
-                  patch: { deviceMode },
-                })
-              }
-            />
-
-            {mode !== "keep-current" && (
-              <>
-                {mode === "finance" && <TradeInPicker entry={entry} dispatch={dispatch} />}
-
-                <label className="mt-3 block">
-                  <span className="mb-1.5 block text-xs uppercase tracking-wider text-muted">
-                    {mode === "outright" ? "Purchase price" : "Full retail price"}
-                  </span>
-                  <span className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2.5">
-                    <span className="text-muted">$</span>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      value={entry.retail?.toString() ?? ""}
-                      onChange={(event) =>
-                        dispatch({
-                          type: "patchDevice",
-                          key: entry.key,
-                          patch: {
-                            retail: event.target.value
-                              ? Number(event.target.value)
-                              : undefined,
-                          },
-                        })
-                      }
-                      placeholder={
-                        mode === "outright"
-                          ? "One-time at Best Buy"
-                          : "Needed for the monthly payment"
-                      }
-                      className="w-full bg-transparent outline-none placeholder:text-muted/60"
-                    />
-                  </span>
-                </label>
-                {entry.retail && mode === "finance" ? (
-                  <p className="mt-1.5 text-xs text-muted">
-                    {money(entry.retail / termMonths)}/mo over {termMonths} months
-                    before credits
-                    {isSimplicity ? " on the Best Buy bill" : " on Verizon"}.
-                  </p>
-                ) : null}
-                {entry.retail && mode === "outright" ? (
-                  <p className="mt-1.5 text-xs text-muted">
-                    {money(entry.retail)} one-time at Best Buy, before tax.
-                  </p>
-                ) : null}
-              </>
-            )}
-
-            {mode === "keep-current" && (
-              <p className="mt-3 text-sm text-muted">
-                No device payment — they are keeping this phone and switching
-                service only.
-              </p>
-            )}
+            <ConnectedPayment entry={entry} dispatch={dispatch} termMonths={termMonths} />
           </div>
         );
       })}
 
-      {!picking && (
+      {!addingConnected && (
         <button
           type="button"
-          onClick={() => setPicking(true)}
+          onClick={() => setAddingConnected(true)}
           className="rounded-2xl border border-dashed border-border py-4 text-sm font-medium text-muted transition-colors hover:text-foreground"
         >
-          + Add a device
+          + Add tablet, watch, or hotspot
         </button>
       )}
 
-      {picking && (
+      {addingConnected && (
         <div className="rounded-2xl border border-border bg-surface p-3">
           <div className="mb-3 flex items-center gap-2">
             <input
               type="search"
               autoFocus
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search devices…"
+              value={connectedQuery}
+              onChange={(event) => setConnectedQuery(event.target.value)}
+              placeholder="Search tablets, watches…"
               className="w-full rounded-xl border border-border bg-background px-3 py-2.5 outline-none placeholder:text-muted/60"
             />
             <button
               type="button"
-              onClick={() => setPicking(false)}
+              onClick={() => setAddingConnected(false)}
               className="shrink-0 rounded-lg px-3 py-2 text-sm text-muted"
             >
               Done
             </button>
           </div>
-
-          <div className="max-h-96 overflow-y-auto">
-            {KIND_ORDER.map((kind) => {
-              const list = grouped.get(kind);
-              if (!list?.length) return null;
-              return (
-                <div key={kind} className="mb-3">
-                  <p className="mb-1 px-1 text-xs uppercase tracking-wider text-muted">
-                    {KIND_LABELS[kind]}
-                  </p>
-                  <div className="grid gap-1">
-                    {list.map((device) => (
-                      <button
-                        key={device.id}
-                        type="button"
-                        onClick={() => {
-                          dispatch({ type: "addDevice", deviceId: device.id });
-                          setQuery("");
-                          setPicking(false);
-                        }}
-                        className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2"
-                      >
-                        <DeviceBadge
-                          brand={device.brand}
-                          kind={device.kind}
-                          size="sm"
-                        />
-                        <span>{device.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-            {matches.length === 0 && (
+          <div className="max-h-72 overflow-y-auto">
+            {connectedMatches.map((device) => (
+              <button
+                key={device.id}
+                type="button"
+                onClick={() => {
+                  dispatch({
+                    type: "addDevice",
+                    deviceId: device.id,
+                    role: "connected",
+                  });
+                  setConnectedQuery("");
+                  setAddingConnected(false);
+                }}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2"
+              >
+                <DeviceBadge brand={device.brand} kind={device.kind} size="sm" />
+                <span>{device.name}</span>
+              </button>
+            ))}
+            {connectedMatches.length === 0 && (
               <p className="py-6 text-center text-sm text-muted">
-                No device matches “{query}”.
+                No matches for “{connectedQuery}”.
               </p>
             )}
           </div>
         </div>
+      )}
+
+      {state.devices.some((d) => getDevice(d.deviceId)?.kind === "tablet") && (
+        <Callout title="Connected-device service">
+          Tablets and watches are not smartphone lines. Go back to Plan to pick
+          the tablet tier. Watches always use Number Share; 50% seats come from
+          the phone plan automatically.
+        </Callout>
       )}
 
       {state.devices.some((d) => d.tradeTier && !d.tradeDeviceId) && (
@@ -295,20 +233,498 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
   );
 }
 
-function DeviceModePicker({
+function PhoneLineCard({
+  entry,
+  lineNumber,
+  state,
+  dispatch,
+  termMonths,
+  isSimplicity,
+}: {
+  entry: QuoteDeviceState;
+  lineNumber: number;
+  state: StepProps["state"];
+  dispatch: StepProps["dispatch"];
+  termMonths: number;
+  isSimplicity: boolean;
+}) {
+  const [pickingCurrent, setPickingCurrent] = useState(
+    !entry.currentDeviceId && !entry.currentPhoneLabel,
+  );
+  const [pickingNew, setPickingNew] = useState(false);
+  const [query, setQuery] = useState("");
+  const [brand, setBrand] = useState<Brand | "all">("all");
+  const [customName, setCustomName] = useState(entry.currentPhoneLabel ?? "");
+
+  const currentLabel = currentPhoneLabel(entry);
+  const newDevice = getDevice(entry.deviceId);
+  const intent = entry.intent;
+  const upgrading = intent === "upgrade";
+
+  const currentMatches = useMemo(() => {
+    let list = searchCurrentPhones(query);
+    if (brand !== "all") list = list.filter((d) => d.brand === brand);
+    return list.slice(0, 40);
+  }, [query, brand]);
+
+  const buyMatches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    let list = BUY_PHONE_DEVICES;
+    if (brand !== "all") list = list.filter((d) => d.brand === brand);
+    if (needle) list = list.filter((d) => d.name.toLowerCase().includes(needle));
+    return list.slice(0, 40);
+  }, [query, brand]);
+
+  function patch(next: Partial<QuoteDeviceState>) {
+    dispatch({ type: "patchDevice", key: entry.key, patch: next });
+  }
+
+  function setCurrentPhone(id: string) {
+    const option = getCurrentPhoneOption(id);
+    const inBuy = Boolean(getDevice(id));
+    patch({
+      currentDeviceId: id,
+      currentPhoneLabel: undefined,
+      ...(entry.intent === "byod" || entry.intent === "keep" || !entry.intent
+        ? {
+            deviceId: inBuy ? id : CUSTOMER_PHONE_ID,
+            deviceMode: "keep-current" as const,
+          }
+        : {
+            tradeDeviceId: option?.inTradeCatalog ? id : entry.tradeDeviceId,
+          }),
+    });
+    setPickingCurrent(false);
+    setQuery("");
+  }
+
+  function setCustomCurrent() {
+    const name = customName.trim();
+    if (!name) return;
+    patch({
+      currentDeviceId: undefined,
+      currentPhoneLabel: name,
+      deviceId: CUSTOMER_PHONE_ID,
+      ...(upgrading
+        ? {}
+        : { deviceMode: "keep-current" as const }),
+    });
+    setPickingCurrent(false);
+  }
+
+  function setIntent(next: DeviceIntent) {
+    if (next === "byod" || next === "keep") {
+      const currentId = entry.currentDeviceId;
+      const buyId =
+        currentId && getDevice(currentId) ? currentId : CUSTOMER_PHONE_ID;
+      patch({
+        intent: next,
+        deviceMode: "keep-current",
+        deviceId: buyId,
+        retail: undefined,
+        tradeDeviceId: undefined,
+        tradeTier: undefined,
+        protect: false,
+      });
+      setPickingNew(false);
+      return;
+    }
+
+    const tradeId =
+      entry.currentDeviceId &&
+      getTradeDevice(entry.currentDeviceId)
+        ? entry.currentDeviceId
+        : undefined;
+    patch({
+      intent: "upgrade",
+      deviceMode: "finance",
+      protect: true,
+      ...(tradeId ? { tradeDeviceId: tradeId, tradeTier: undefined } : {}),
+    });
+    if (!newDevice || entry.deviceId === CUSTOMER_PHONE_ID) {
+      setPickingNew(true);
+    }
+  }
+
+  function pickNewPhone(id: string) {
+    const device = getDevice(id);
+    patch({
+      deviceId: id,
+      retail: device?.retail,
+      intent: "upgrade",
+      deviceMode: entry.deviceMode === "outright" ? "outright" : "finance",
+      protect: true,
+      ...(entry.currentDeviceId && getTradeDevice(entry.currentDeviceId)
+        ? { tradeDeviceId: entry.currentDeviceId, tradeTier: undefined }
+        : {}),
+    });
+    setPickingNew(false);
+    setQuery("");
+  }
+
+  const intentOptions = intentOptionsFor(state.txnType);
+
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-xs font-medium uppercase tracking-wider text-muted">
+          Line {lineNumber}
+        </p>
+        {!isSimplicity && (
+          <select
+            value={
+              entry.planTier && entry.planTier !== "simplicity"
+                ? entry.planTier
+                : state.linePlans[entry.lineIndex ?? 0] ?? "welcome"
+            }
+            onChange={(event) =>
+              patch({ planTier: event.target.value as PlanTier })
+            }
+            className="rounded-lg border border-border bg-background px-2 py-1.5 text-sm"
+            aria-label={`Plan for line ${lineNumber}`}
+          >
+            {MYPLAN_TIER_ORDER.map((tier) => (
+              <option key={tier} value={tier}>
+                {PLAN_LABELS[tier]}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      <div className="mb-3">
+        <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+          Current phone
+        </p>
+        {currentLabel && !pickingCurrent ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3">
+            <div className="min-w-0">
+              <p className="font-medium">{currentLabel}</p>
+              {entry.currentDeviceId &&
+                getCurrentPhoneOption(entry.currentDeviceId)?.inTradeCatalog && (
+                  <p className="text-xs text-muted">
+                    In trade catalogue — usable for upgrade offers
+                  </p>
+                )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPickingCurrent(true)}
+              className="shrink-0 text-sm text-muted hover:text-accent"
+            >
+              Change
+            </button>
+          </div>
+        ) : (
+          <PhonePicker
+            query={query}
+            onQuery={setQuery}
+            brand={brand}
+            onBrand={setBrand}
+            matches={currentMatches.map((d) => ({
+              id: d.id,
+              name: d.name,
+              brand: d.brand,
+              kind: "phone" as const,
+            }))}
+            onPick={setCurrentPhone}
+            customName={customName}
+            onCustomName={setCustomName}
+            onCustomSubmit={setCustomCurrent}
+            customHint="Phone not listed? Type the name."
+            onCancel={
+              currentLabel
+                ? () => {
+                    setPickingCurrent(false);
+                    setQuery("");
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
+
+      <div className="mb-3">
+        <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+          What are they doing?
+        </p>
+        <div className="grid gap-1 rounded-xl bg-surface-2 p-1">
+          {intentOptions.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setIntent(option.id)}
+              className={`rounded-lg px-3 py-2.5 text-left transition-colors ${
+                intent === option.id
+                  ? "bg-background text-foreground"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              <span className="block text-sm font-medium">{option.label}</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                {option.detail}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {upgrading && (
+        <>
+          <div className="mb-3">
+            <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+              New phone
+            </p>
+            {newDevice &&
+            entry.deviceId !== CUSTOMER_PHONE_ID &&
+            !pickingNew ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <DeviceBadge brand={newDevice.brand} kind={newDevice.kind} />
+                  <p className="font-medium">{newDevice.name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPickingNew(true)}
+                  className="shrink-0 text-sm text-muted hover:text-accent"
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <PhonePicker
+                query={query}
+                onQuery={setQuery}
+                brand={brand}
+                onBrand={setBrand}
+                matches={buyMatches}
+                onPick={pickNewPhone}
+                onCancel={
+                  newDevice && entry.deviceId !== CUSTOMER_PHONE_ID
+                    ? () => setPickingNew(false)
+                    : undefined
+                }
+              />
+            )}
+          </div>
+
+          <PaymentModePicker
+            mode={entry.deviceMode ?? "finance"}
+            onChange={(deviceMode) => patch({ deviceMode })}
+          />
+
+          {(entry.deviceMode ?? "finance") === "finance" && (
+            <TradeInPicker entry={entry} dispatch={dispatch} />
+          )}
+
+          {(entry.deviceMode ?? "finance") !== "keep-current" && (
+            <RetailField
+              entry={entry}
+              mode={entry.deviceMode ?? "finance"}
+              termMonths={termMonths}
+              isSimplicity={isSimplicity}
+              onChange={(retail) => patch({ retail })}
+            />
+          )}
+        </>
+      )}
+
+      {(intent === "byod" || intent === "keep") && (
+        <p className="text-sm text-muted">
+          No device payment — they are keeping this phone
+          {intent === "byod" ? " and bringing it onto the plan" : ""}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function intentOptionsFor(
+  txnType: StepProps["state"]["txnType"],
+): { id: DeviceIntent; label: string; detail: string }[] {
+  if (txnType === "upgrade") {
+    return [
+      {
+        id: "keep",
+        label: "Keep current phone",
+        detail: "No hardware change on this line.",
+      },
+      {
+        id: "upgrade",
+        label: "Upgrade to a new phone",
+        detail: "Finance or pay outright, with optional trade-in.",
+      },
+    ];
+  }
+  if (txnType === "aal") {
+    return [
+      {
+        id: "byod",
+        label: "Bring their phone (BYOD)",
+        detail: "New line on the phone they already have.",
+      },
+      {
+        id: "keep",
+        label: "Keep phone as-is",
+        detail: "Existing handset stays; no new device payment.",
+      },
+      {
+        id: "upgrade",
+        label: "New phone on this line",
+        detail: "Finance or pay outright for a new handset.",
+      },
+    ];
+  }
+  return [
+    {
+      id: "byod",
+      label: "Bring their phone (BYOD)",
+      detail: "Switching carriers with the phone they already have.",
+    },
+    {
+      id: "upgrade",
+      label: "Get a new phone",
+      detail: "Finance or pay outright at Best Buy.",
+    },
+  ];
+}
+
+function PhonePicker({
+  query,
+  onQuery,
+  brand,
+  onBrand,
+  matches,
+  onPick,
+  customName,
+  onCustomName,
+  onCustomSubmit,
+  customHint,
+  onCancel,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  brand: Brand | "all";
+  onBrand: (value: Brand | "all") => void;
+  matches: { id: string; name: string; brand: Brand; kind?: DeviceKind }[];
+  onPick: (id: string) => void;
+  customName?: string;
+  onCustomName?: (value: string) => void;
+  onCustomSubmit?: () => void;
+  customHint?: string;
+  onCancel?: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-surface-2 p-2">
+      <div className="mb-2 flex flex-wrap gap-1">
+        {BRAND_FILTERS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onBrand(item.id)}
+            className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+              brand === item.id
+                ? "bg-background text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="mb-2 flex items-center gap-2">
+        <input
+          type="search"
+          autoFocus
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          placeholder="Search phones…"
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted/60"
+        />
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="shrink-0 rounded-lg px-2 py-2 text-sm text-muted"
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+      <div className="max-h-56 overflow-y-auto">
+        {matches.map((device) => (
+          <button
+            key={device.id}
+            type="button"
+            onClick={() => onPick(device.id)}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-background"
+          >
+            <DeviceBadge
+              brand={device.brand}
+              kind={device.kind ?? "phone"}
+              size="sm"
+            />
+            <span>{device.name}</span>
+          </button>
+        ))}
+        {matches.length === 0 && (
+          <p className="py-4 text-center text-sm text-muted">
+            No matches for “{query}”.
+          </p>
+        )}
+      </div>
+      {onCustomName && onCustomSubmit && (
+        <div className="mt-2 border-t border-border pt-2">
+          <p className="mb-1.5 px-1 text-xs text-muted">{customHint}</p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={customName}
+              onChange={(event) => onCustomName(event.target.value)}
+              placeholder="e.g. iPhone 12 Pro Max"
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted/60"
+            />
+            <button
+              type="button"
+              onClick={onCustomSubmit}
+              disabled={!customName?.trim()}
+              className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
+            >
+              Use
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaymentModePicker({
   mode,
   onChange,
 }: {
   mode: DeviceMode;
   onChange: (mode: DeviceMode) => void;
 }) {
+  const options: { id: DeviceMode; label: string; detail: string }[] = [
+    {
+      id: "finance",
+      label: "Finance",
+      detail: "Monthly payments on the Verizon or Best Buy bill.",
+    },
+    {
+      id: "outright",
+      label: "Pay outright",
+      detail: "One-time purchase at Best Buy, before tax.",
+    },
+  ];
   return (
     <div className="mt-3">
       <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
-        What are they doing with this device?
+        Payment
       </p>
-      <div className="grid gap-1 rounded-xl bg-surface-2 p-1">
-        {MODE_OPTIONS.map((option) => (
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+        {options.map((option) => (
           <button
             key={option.id}
             type="button"
@@ -325,6 +741,98 @@ function DeviceModePicker({
         ))}
       </div>
     </div>
+  );
+}
+
+function RetailField({
+  entry,
+  mode,
+  termMonths,
+  isSimplicity,
+  onChange,
+}: {
+  entry: QuoteDeviceState;
+  mode: DeviceMode;
+  termMonths: number;
+  isSimplicity: boolean;
+  onChange: (retail: number | undefined) => void;
+}) {
+  return (
+    <label className="mt-3 block">
+      <span className="mb-1.5 block text-xs uppercase tracking-wider text-muted">
+        {mode === "outright" ? "Purchase price" : "Full retail price"}
+      </span>
+      <span className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2.5">
+        <span className="text-muted">$</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          value={entry.retail?.toString() ?? ""}
+          onChange={(event) =>
+            onChange(
+              event.target.value ? Number(event.target.value) : undefined,
+            )
+          }
+          placeholder={
+            mode === "outright"
+              ? "One-time at Best Buy"
+              : "Needed for the monthly payment"
+          }
+          className="w-full bg-transparent outline-none placeholder:text-muted/60"
+        />
+      </span>
+      {entry.retail && mode === "finance" ? (
+        <p className="mt-1.5 text-xs text-muted">
+          {money(entry.retail / termMonths)}/mo over {termMonths} months before
+          credits
+          {isSimplicity ? " on the Best Buy bill" : " on Verizon"}.
+        </p>
+      ) : null}
+      {entry.retail && mode === "outright" ? (
+        <p className="mt-1.5 text-xs text-muted">
+          {money(entry.retail)} one-time at Best Buy, before tax.
+        </p>
+      ) : null}
+    </label>
+  );
+}
+
+function ConnectedPayment({
+  entry,
+  dispatch,
+  termMonths,
+}: {
+  entry: QuoteDeviceState;
+  dispatch: StepProps["dispatch"];
+  termMonths: number;
+}) {
+  const mode = entry.deviceMode ?? "finance";
+  return (
+    <>
+      <PaymentModePicker
+        mode={mode === "keep-current" ? "finance" : mode}
+        onChange={(deviceMode) =>
+          dispatch({
+            type: "patchDevice",
+            key: entry.key,
+            patch: { deviceMode },
+          })
+        }
+      />
+      <RetailField
+        entry={entry}
+        mode={mode === "keep-current" ? "finance" : mode}
+        termMonths={termMonths}
+        isSimplicity={false}
+        onChange={(retail) =>
+          dispatch({
+            type: "patchDevice",
+            key: entry.key,
+            patch: { retail },
+          })
+        }
+      />
+    </>
   );
 }
 

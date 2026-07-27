@@ -4,15 +4,19 @@ import {
   HOME_INTERNET_NOTE,
   type ConnectedLineCharge,
   type HomeInternetPlan,
+  type MixedPlanBreakdown,
   PERKS,
   PLAN_LABELS,
   VERIZON_ONE,
   VERIZON_ONE_ID,
   isPricedPlan,
+  mixedPlanPrice,
   planPrice,
   priceConnectedDevices,
   simplicityBasePerLine,
   simplicityPerLine,
+  syncLinePlans,
+  type MyPlanTier,
 } from "@/config/pricing";
 import {
   type DeviceProtection,
@@ -46,6 +50,8 @@ export interface QuoteMath {
   /** Smartphone lines only — never includes tablet/watch service. */
   planTotal: number;
   planEstimated: boolean;
+  /** myPlan mix breakdown; empty for Simplicity / uniform display fallback. */
+  planBreakdown: MixedPlanBreakdown[];
 
   /** Tablet + watch service plans after 50% seats. */
   connectedMonthly: number;
@@ -130,14 +136,34 @@ export function computeQuote(
   engine: EngineResult,
   overrides: QuoteOverrides = FALLBACK_OVERRIDES,
 ): QuoteMath {
-  const plan = planPrice(state.planTier, state.lines);
-  const planTotal = plan?.total ?? 0;
+  const isSimplicity =
+    state.planFamily === "simplicity" || state.planTier === "simplicity";
+
+  const fillTier: MyPlanTier =
+    state.planTier === "plus" ||
+    state.planTier === "welcome" ||
+    state.planTier === "ultimate"
+      ? state.planTier
+      : "welcome";
+  const effectiveLinePlans = isSimplicity
+    ? []
+    : syncLinePlans(state.lines, state.linePlans, fillTier);
+
+  const mixed =
+    !isSimplicity && effectiveLinePlans.length > 0
+      ? mixedPlanPrice(effectiveLinePlans)
+      : null;
+  const plan = isSimplicity
+    ? planPrice("simplicity", state.lines)
+    : (mixed ?? planPrice(state.planTier, state.lines));
+  const planTotal = mixed?.total ?? plan?.total ?? 0;
+  const planEstimated = mixed?.estimated ?? plan?.estimated ?? false;
+  const planBreakdown = mixed?.breakdown ?? [];
 
   const chosenPerks = PERKS.filter((p) => state.perks.includes(p.id));
   const perksTotal = chosenPerks.reduce((sum, p) => sum + p.price, 0);
   const perksSavings = chosenPerks.reduce((sum, p) => sum + p.savings, 0);
 
-  const isSimplicity = state.planTier === "simplicity";
   const financingTermMonths = isSimplicity
     ? state.simplicityFinancingMonths
     : MYPLAN_TERM_MONTHS;
@@ -220,7 +246,7 @@ export function computeQuote(
     state.simplicityBillUploaded,
   );
   const simplicityDiscountMonthly =
-    state.planTier === "simplicity" && !isVerizonOne
+    isSimplicity && !isVerizonOne
       ? round(
           (simplicityBaseForDiscount(state) - perLineSimplicity) * state.lines,
         )
@@ -229,7 +255,7 @@ export function computeQuote(
   // Simplicity prices per line flat, and the discounts come off that rather
   // than off the myPlan table. Verizon One bundles the first line with home.
   let effectivePlanTotal =
-    state.planTier === "simplicity" && !isVerizonOne
+    isSimplicity && !isVerizonOne
       ? perLineSimplicity * state.lines
       : planTotal;
 
@@ -289,11 +315,16 @@ export function computeQuote(
     savingsBreakdown.reduce((sum, line) => sum + line.monthly, 0),
   );
 
+  const uniformPerLine =
+    planBreakdown.length === 1
+      ? planBreakdown[0].perLine
+      : (plan && "perLine" in plan ? plan.perLine : 0);
+
   return {
-    planPerLine:
-      state.planTier === "simplicity" ? perLineSimplicity : plan?.perLine ?? 0,
+    planPerLine: isSimplicity ? perLineSimplicity : uniformPerLine,
     planTotal: round(effectivePlanTotal),
-    planEstimated: plan?.estimated ?? false,
+    planEstimated,
+    planBreakdown,
     connectedMonthly: connected.monthly,
     connectedGrossMonthly: connected.gross,
     connectedDiscountMonthly: connected.discount,
@@ -334,7 +365,7 @@ export function computeQuote(
     caveats: caveatsFor(
       state,
       engine,
-      plan?.estimated ?? false,
+      planEstimated,
       devicesMissingRetail,
       overrides,
       isSimplicity,
@@ -399,7 +430,9 @@ function computeActivationTotal(
   state: QuoteState,
   overrides: QuoteOverrides,
 ): number {
-  if (state.planTier === "simplicity" || !isMyPlan(state.planTier)) return 0;
+  const isSimplicity =
+    state.planFamily === "simplicity" || state.planTier === "simplicity";
+  if (isSimplicity || !isMyPlan(state.planTier)) return 0;
 
   let total = 0;
   for (const device of state.devices) {
@@ -428,7 +461,7 @@ function caveatsFor(
 
   caveats.push("Prices are before taxes and surcharges.");
 
-  if (!isPricedPlan(state.planTier)) {
+  if (!isSimplicity && !isPricedPlan(state.planTier)) {
     caveats.push(
       `${PLAN_LABELS[state.planTier]} pricing has not been supplied, so the plan contributes $0 to every total here. Device credits are still correct.`,
     );
@@ -465,6 +498,7 @@ function caveatsFor(
   }
 
   if (
+    !isSimplicity &&
     isMyPlan(state.planTier) &&
     state.devices.some((d) => deviceMode(d) === "keep-current")
   ) {
@@ -473,7 +507,7 @@ function caveatsFor(
     );
   }
 
-  if (state.planTier === "simplicity") {
+  if (isSimplicity) {
     caveats.push("Simplicity has no activation or upgrade fees.");
   }
 

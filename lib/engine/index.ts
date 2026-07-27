@@ -43,7 +43,11 @@ export function runEngine(
   const blocked: BlockedPromo[] = [];
 
   for (const device of devices) {
-    const evalCtx: EvalContext = { ...ctx, device };
+    const evalCtx: EvalContext = {
+      ...ctx,
+      device,
+      planTier: device.planTier ?? ctx.planTier,
+    };
     for (const promo of promos) {
       const reasons = evaluatePromo(promo, evalCtx);
       if (reasons.length) {
@@ -185,7 +189,11 @@ function relax(
   reason: BlockReason,
   promo: Promo,
 ): EvalContext | null {
-  const base: EvalContext = { ...ctx, device };
+  const base: EvalContext = {
+    ...ctx,
+    device,
+    planTier: device.planTier ?? ctx.planTier,
+  };
 
   switch (reason.kind) {
     case "plan-tier": {

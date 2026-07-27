@@ -7,6 +7,8 @@ import {
   SIMPLICITY_NEW_ACCOUNT_PER_LINE,
   VERIZON_ONE_ID,
   growthDiscount,
+  incrementalMixedLineCost,
+  mixedPlanPrice,
   planPrice,
   priceConnectedDevices,
   simplicityDeviceTier,
@@ -126,6 +128,44 @@ describe("myPlan pricing matches the AutoPay worksheet", () => {
     expect(
       Math.round((legacy[2] * 2 + growthDiscount(2)) * 100) / 100,
     ).toBe(170);
+  });
+});
+
+describe("mixed myPlan pricing", () => {
+  it("prices each line at the shared account line-count rate", () => {
+    // 2 Welcome + 2 Plus + 1 Ultimate on 5 lines → 4+ rates
+    const price = mixedPlanPrice([
+      "welcome",
+      "welcome",
+      "plus",
+      "plus",
+      "ultimate",
+    ]);
+    expect(price).toMatchObject({
+      total: 210,
+      lines: 5,
+      estimated: false,
+    });
+    expect(price?.breakdown).toEqual([
+      { tier: "ultimate", count: 1, perLine: 60, subtotal: 60 },
+      { tier: "plus", count: 2, perLine: 45, subtotal: 90 },
+      { tier: "welcome", count: 2, perLine: 30, subtotal: 60 },
+    ]);
+  });
+
+  it("computes incremental cost when adding another Ultimate line", () => {
+    // 2 Ultimate → 3 Ultimate: $170 → $210 = $40
+    expect(incrementalMixedLineCost(["ultimate", "ultimate"], "ultimate")).toBe(
+      40,
+    );
+  });
+
+  it("computes incremental cost on a mixed account", () => {
+    // 2 Welcome + 1 Plus on 3 lines = 2×40 + 1×55 = 135
+    // add Welcome → 4 lines = 3×30 + 1×45 = 135 → incremental $0
+    expect(
+      incrementalMixedLineCost(["welcome", "welcome", "plus"], "welcome"),
+    ).toBe(0);
   });
 });
 

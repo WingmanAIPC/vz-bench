@@ -50,7 +50,14 @@ export default function SaveQuote({
     setPhase({ kind: "saving" });
 
     const snapshot = {
-      planLabel: PLAN_LABELS[state.planTier],
+      planLabel:
+        state.planFamily === "simplicity"
+          ? PLAN_LABELS.simplicity
+          : math.planBreakdown.length > 1
+            ? math.planBreakdown
+                .map((row) => `${row.count}× ${PLAN_LABELS[row.tier]}`)
+                .join(" + ")
+            : PLAN_LABELS[state.planTier],
       lines: state.lines,
       monthlyTotal: math.monthlyTotal,
       savingsMonthly: math.savingsMonthly,
@@ -59,7 +66,17 @@ export default function SaveQuote({
       firstBillLow: math.firstBillLow,
       firstBillHigh: math.firstBillHigh,
       deviceNames: state.devices
-        .map((d) => getDevice(d.deviceId)?.name)
+        .map((d) => {
+          if (d.deviceMode === "keep-current") {
+            return (
+              d.currentPhoneLabel ||
+              getDevice(d.currentDeviceId ?? "")?.name ||
+              getDevice(d.deviceId)?.name ||
+              "Current phone"
+            );
+          }
+          return getDevice(d.deviceId)?.name;
+        })
         .filter((name): name is string => Boolean(name)),
     };
 

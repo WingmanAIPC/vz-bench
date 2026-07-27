@@ -74,11 +74,35 @@ export default function ResultStep({
           Verizon bill
         </p>
 
-        <Row label={PLAN_LABELS[state.planTier]} value={money(math.planTotal)}>
-          {math.verizonOneMonthly > 0
-            ? "Included in Verizon One below"
-            : `${state.lines} smartphone line${state.lines > 1 ? "s" : ""} at ${money(math.planPerLine)} each`}
-        </Row>
+        {math.planBreakdown.length > 1 ? (
+          <>
+            {math.planBreakdown.map((row) => (
+              <Row
+                key={row.tier}
+                label={`${row.count}× ${PLAN_LABELS[row.tier]}`}
+                value={money(row.subtotal)}
+              >
+                {money(row.perLine)}/line at {state.lines} lines
+              </Row>
+            ))}
+            <Row label="Plan total" value={money(math.planTotal)}>
+              Mixed myPlans · shared {state.lines}-line rates
+            </Row>
+          </>
+        ) : (
+          <Row
+            label={
+              math.planBreakdown[0]
+                ? PLAN_LABELS[math.planBreakdown[0].tier]
+                : PLAN_LABELS[state.planTier]
+            }
+            value={money(math.planTotal)}
+          >
+            {math.verizonOneMonthly > 0
+              ? "Included in Verizon One below"
+              : `${state.lines} smartphone line${state.lines > 1 ? "s" : ""} at ${money(math.planPerLine)} each`}
+          </Row>
+        )}
 
         {math.connectedMonthly > 0 && (
           <Row
@@ -410,13 +434,26 @@ function buildTape(
   const lines: string[] = [];
 
   lines.push(
-    `${PLAN_LABELS[state.planTier]} — ${state.lines} smartphone line${state.lines > 1 ? "s" : ""}`,
+    state.planFamily === "simplicity"
+      ? `${PLAN_LABELS.simplicity} — ${state.lines} smartphone line${state.lines > 1 ? "s" : ""}`
+      : math.planBreakdown.length > 1
+        ? `Mixed myPlans — ${state.lines} smartphone line${state.lines > 1 ? "s" : ""}`
+        : `${PLAN_LABELS[state.planTier]} — ${state.lines} smartphone line${state.lines > 1 ? "s" : ""}`,
   );
   lines.push("");
   lines.push("Verizon bill:");
-  lines.push(
-    `  Plan: ${money(math.planTotal)}/mo (${money(math.planPerLine)} per smartphone line)`,
-  );
+  if (math.planBreakdown.length > 1) {
+    for (const row of math.planBreakdown) {
+      lines.push(
+        `  ${row.count}× ${PLAN_LABELS[row.tier]}: ${money(row.subtotal)}/mo (${money(row.perLine)}/line)`,
+      );
+    }
+    lines.push(`  Plan total: ${money(math.planTotal)}/mo`);
+  } else {
+    lines.push(
+      `  Plan: ${money(math.planTotal)}/mo (${money(math.planPerLine)} per smartphone line)`,
+    );
+  }
 
   if (math.connectedMonthly > 0) {
     const connectedDetail = math.connectedLines

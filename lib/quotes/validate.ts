@@ -1,3 +1,9 @@
+import {
+  type MyPlanTier,
+  MYPLAN_TIER_ORDER,
+  highestMyPlan,
+  syncLinePlans,
+} from "@/config/pricing";
 import { INITIAL_STATE, type QuoteDeviceState, type QuoteState } from "@/lib/quote/state";
 import { QUOTE_OUTCOMES, type QuoteOutcome } from "./outcome";
 import type { QuoteSnapshot } from "./store";
@@ -13,10 +19,15 @@ import type { QuoteSnapshot } from "./store";
 const CHANNELS = ["coreblue", "omni"] as const;
 const TXN_TYPES = ["new-account", "aal", "upgrade", "byod", "pre-to-post"] as const;
 const PLAN_TIERS = ["ultimate", "plus", "welcome", "simplicity"] as const;
+const PLAN_FAMILIES = ["myplan", "simplicity"] as const;
+const MYPLAN_TIERS = MYPLAN_TIER_ORDER;
 const TABLET_PLAN_TIERS = ["welcome", "unlimited", "plus"] as const;
 const PROTECTION_LEVELS = ["basic", "complete"] as const;
 const MEMBERSHIPS = ["none", "plus", "total"] as const;
 const DEVICE_MODES = ["keep-current", "finance", "outright"] as const;
+const DEVICE_INTENTS = ["byod", "keep", "upgrade"] as const;
+const DEVICE_ROLES = ["line", "connected"] as const;
+
 function financingMonths(value: unknown): 12 | 24 | 36 | 48 {
   const n = num(value);
   if (n === 12 || n === 24 || n === 36 || n === 48) return n;
@@ -76,17 +87,52 @@ function parseDevice(value: unknown): QuoteDeviceState | null {
   const tradeTier = value.tradeTier === 1 || value.tradeTier === 2 ? value.tradeTier : undefined;
   const tradeDeviceId = str(value.tradeDeviceId, 80);
   const tradeLabel = str(value.tradeLabel);
+  const currentDeviceId = str(value.currentDeviceId, 80);
+  const currentPhoneLabel = str(value.currentPhoneLabel, 80);
+  const lineIndex = num(value.lineIndex);
+  const planTier = oneOf(value.planTier, PLAN_TIERS, "welcome");
+  const hasPlanTier =
+    typeof value.planTier === "string" &&
+    (PLAN_TIERS as readonly string[]).includes(value.planTier);
 
   return {
     key: str(value.key, 80) ?? `${deviceId}-${Math.random().toString(36).slice(2)}`,
     deviceId,
     deviceMode: oneOf(value.deviceMode, DEVICE_MODES, "finance"),
+    ...(typeof value.role === "string" &&
+    (DEVICE_ROLES as readonly string[]).includes(value.role)
+      ? { role: value.role as "line" | "connected" }
+      : {}),
+    ...(lineIndex !== undefined && lineIndex >= 0
+      ? { lineIndex: Math.min(MAX_LINES, Math.round(lineIndex)) }
+      : {}),
+    ...(currentDeviceId ? { currentDeviceId } : {}),
+    ...(currentPhoneLabel ? { currentPhoneLabel } : {}),
+    ...(typeof value.intent === "string" &&
+    (DEVICE_INTENTS as readonly string[]).includes(value.intent)
+      ? { intent: value.intent as "byod" | "keep" | "upgrade" }
+      : {}),
+    ...(hasPlanTier ? { planTier } : {}),
     ...(tradeDeviceId ? { tradeDeviceId } : {}),
     ...(tradeTier ? { tradeTier } : {}),
     ...(tradeLabel ? { tradeLabel } : {}),
     retail: retail !== undefined && retail >= 0 ? Math.min(retail, 100_000) : undefined,
     protect: value.protect === true,
   };
+}
+
+function parseLinePlans(value: unknown, lines: number, fallbackTier: MyPlanTier): MyPlanTier[] {
+  if (!Array.isArray(value)) {
+    return Array.from({ length: lines }, () => fallbackTier);
+  }
+  const parsed = value
+    .map((entry) =>
+      typeof entry === "string" && (MYPLAN_TIERS as readonly string[]).includes(entry)
+        ? (entry as MyPlanTier)
+        : null,
+    )
+    .filter((entry): entry is MyPlanTier => entry !== null);
+  return syncLinePlans(lines, parsed, fallbackTier);
 }
 
 export function parseQuoteState(value: unknown): QuoteState | null {
@@ -100,18 +146,46 @@ export function parseQuoteState(value: unknown): QuoteState | null {
     : [];
 
   const currentBill = num(value.currentBill);
+  const lines = clampInt(value.lines, 1, MAX_LINES, INITIAL_STATE.lines);
+  const planTier = oneOf(value.planTier, PLAN_TIERS, INITIAL_STATE.planTier);
+
+  let planFamily = oneOf(
+    value.planFamily,
+    PLAN_FAMILIES,
+    planTier === "simplicity" ? "simplicity" : "myplan",
+  );
+
+  // Legacy: only planTier was stored.
+  if (value.planFamily === undefined && planTier === "simplicity") {
+    planFamily = "simplicity";
+  }
+
+  const myPlanFallback: MyPlanTier =
+    planTier === "plus" || planTier === "welcome" || planTier === "ultimate"
+      ? planTier
+      : "welcome";
+
+  const linePlans =
+    planFamily === "simplicity"
+      ? []
+      : parseLinePlans(value.linePlans, lines, myPlanFallback);
+
+  const derivedTier =
+    planFamily === "simplicity" ? "simplicity" : highestMyPlan(linePlans);
 
   return {
     channel: oneOf(value.channel, CHANNELS, INITIAL_STATE.channel),
     txnType: oneOf(value.txnType, TXN_TYPES, INITIAL_STATE.txnType),
-    lines: clampInt(value.lines, 1, MAX_LINES, INITIAL_STATE.lines),
+    lines,
     portIn: value.portIn === true,
     currentCarrier: str(value.currentCarrier, 60) ?? "",
     currentBill:
       currentBill !== undefined && currentBill >= 0
         ? Math.min(currentBill, 100_000)
         : undefined,
-    planTier: oneOf(value.planTier, PLAN_TIERS, INITIAL_STATE.planTier),
+    planFamily,
+    linePlans,
+    planTier: derivedTier,
     tabletPlanTier: oneOf(
       value.tabletPlanTier,
       TABLET_PLAN_TIERS,

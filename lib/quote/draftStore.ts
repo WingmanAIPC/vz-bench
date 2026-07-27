@@ -24,7 +24,8 @@ function hydrate(): void {
   try {
     const saved = sessionStorage.getItem(STORAGE_KEY);
     if (saved) {
-      current = { ...INITIAL_STATE, ...(JSON.parse(saved) as Partial<QuoteState>) };
+      const parsed = JSON.parse(saved) as Partial<QuoteState>;
+      current = quoteReducer(INITIAL_STATE, { type: "set", patch: parsed });
     }
   } catch {
     // A corrupt draft is not worth failing the page over.

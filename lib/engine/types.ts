@@ -111,6 +111,8 @@ export interface QuoteDevice {
   /** Stable key within the quote, so two of the same model stay distinct. */
   key: string;
   deviceId: string;
+  /** Per-line plan when mixed myPlans; falls back to QuoteContext.planTier. */
+  planTier?: PlanTier;
   trade?: TradeIn;
 }
 

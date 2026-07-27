@@ -453,6 +453,168 @@ export function incrementalLineCost(tier: PlanTier, lines: number): number | nul
   return round(next.total - current.total);
 }
 
+/** myPlan tiers only — Simplicity is a separate flat-rate family. */
+export const MYPLAN_TIER_ORDER = ["ultimate", "plus", "welcome"] as const;
+
+export type MyPlanTier = (typeof MYPLAN_TIER_ORDER)[number];
+
+export interface MixedPlanBreakdown {
+  tier: MyPlanTier;
+  count: number;
+  perLine: number;
+  subtotal: number;
+}
+
+export interface MixedPlanPrice {
+  total: number;
+  lines: number;
+  estimated: boolean;
+  breakdown: MixedPlanBreakdown[];
+}
+
+/**
+ * Shared line-count discount: every line pays its own tier's rate at the
+ * *account* smartphone line count N (not that tier's own count).
+ *
+ * Example — 2 Welcome + 2 Plus + 1 Ultimate on 5 lines:
+ * 2×$30 + 2×$45 + 1×$60 = $210.
+ */
+export function mixedPlanPrice(linePlans: MyPlanTier[]): MixedPlanPrice | null {
+  const lines = linePlans.length;
+  if (lines < 1) return null;
+
+  const rateKey = Math.min(lines, MAX_PRICED_LINES);
+  const estimated = lines > MAX_PRICED_LINES;
+  const counts: Record<MyPlanTier, number> = {
+    ultimate: 0,
+    plus: 0,
+    welcome: 0,
+  };
+  for (const tier of linePlans) counts[tier] += 1;
+
+  const breakdown: MixedPlanBreakdown[] = [];
+  let total = 0;
+  for (const tier of MYPLAN_TIER_ORDER) {
+    const count = counts[tier];
+    if (!count) continue;
+    const table = PLAN_PER_LINE[tier];
+    if (!table) return null;
+    const perLine = table[rateKey];
+    const subtotal = round(perLine * count);
+    breakdown.push({ tier, count, perLine, subtotal });
+    total += subtotal;
+  }
+
+  return { total: round(total), lines, estimated, breakdown };
+}
+
+/** Account-total delta of adding one more line on `addTier`. */
+export function incrementalMixedLineCost(
+  linePlans: MyPlanTier[],
+  addTier: MyPlanTier,
+): number | null {
+  const current = mixedPlanPrice(linePlans);
+  const next = mixedPlanPrice([...linePlans, addTier]);
+  if (!current || !next) return null;
+  return round(next.total - current.total);
+}
+
+export function mostCommonMyPlan(linePlans: MyPlanTier[]): MyPlanTier {
+  if (!linePlans.length) return "welcome";
+  const counts: Record<MyPlanTier, number> = {
+    ultimate: 0,
+    plus: 0,
+    welcome: 0,
+  };
+  for (const tier of linePlans) counts[tier] += 1;
+  let best: MyPlanTier = "welcome";
+  let bestCount = -1;
+  for (const tier of MYPLAN_TIER_ORDER) {
+    if (counts[tier] > bestCount) {
+      best = tier;
+      bestCount = counts[tier];
+    }
+  }
+  return best;
+}
+
+export function highestMyPlan(linePlans: MyPlanTier[]): MyPlanTier {
+  if (linePlans.includes("ultimate")) return "ultimate";
+  if (linePlans.includes("plus")) return "plus";
+  return "welcome";
+}
+
+export function countsFromLinePlans(
+  linePlans: MyPlanTier[],
+): Record<MyPlanTier, number> {
+  return {
+    ultimate: linePlans.filter((t) => t === "ultimate").length,
+    plus: linePlans.filter((t) => t === "plus").length,
+    welcome: linePlans.filter((t) => t === "welcome").length,
+  };
+}
+
+/** Stable order: Ultimate, then Plus, then Welcome. */
+export function linePlansFromCounts(
+  counts: Record<MyPlanTier, number>,
+): MyPlanTier[] {
+  return [
+    ...Array.from({ length: counts.ultimate }, () => "ultimate" as const),
+    ...Array.from({ length: counts.plus }, () => "plus" as const),
+    ...Array.from({ length: counts.welcome }, () => "welcome" as const),
+  ];
+}
+
+/**
+ * Change one tier's count while keeping the total equal to `lines`. Extra
+ * lines are taken from / given to the other tiers (Ultimate → Plus → Welcome).
+ */
+export function adjustLinePlanCount(
+  linePlans: MyPlanTier[],
+  tier: MyPlanTier,
+  nextCount: number,
+  lines: number,
+): MyPlanTier[] {
+  const counts = countsFromLinePlans(linePlans);
+  const clamped = Math.max(0, Math.min(lines, Math.round(nextCount)));
+  let delta = clamped - counts[tier];
+  if (delta === 0) return linePlansFromCounts(counts);
+
+  counts[tier] = clamped;
+  const others = MYPLAN_TIER_ORDER.filter((t) => t !== tier);
+
+  if (delta > 0) {
+    for (const other of others) {
+      const take = Math.min(counts[other], delta);
+      counts[other] -= take;
+      delta -= take;
+      if (!delta) break;
+    }
+    if (delta > 0) counts[tier] -= delta;
+  } else {
+    const give = -delta;
+    const sink = others[others.length - 1] ?? "welcome";
+    counts[sink] += give;
+  }
+
+  return linePlansFromCounts(counts);
+}
+
+export function syncLinePlans(
+  lines: number,
+  current: MyPlanTier[],
+  fill: MyPlanTier = "welcome",
+): MyPlanTier[] {
+  if (lines < 1) return [];
+  if (current.length === lines) return current;
+  if (current.length > lines) return current.slice(0, lines);
+  const pad = fill ?? current[current.length - 1] ?? "welcome";
+  return [
+    ...current,
+    ...Array.from({ length: lines - current.length }, () => pad),
+  ];
+}
+
 function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -528,8 +690,10 @@ export const CARRIERS = [
 ] as const;
 
 export const PLAN_PRICING_NOTES = [
-  "Plan prices are per line per month before taxes and fees, include AutoPay, and assume all lines are on the same plan.",
+  "Plan prices are per line per month before taxes and fees and include AutoPay.",
+  "Mixed myPlans share the account line-count rate: each line pays its own tier at the total smartphone line count N.",
   "myPlan 4+ lines hold the worksheet 4+ per-line rate.",
+  "Simplicity is flat per line ($30 or $45 by account status) and does not mix with myPlan tiers.",
 ];
 
 export { verified, unverified };

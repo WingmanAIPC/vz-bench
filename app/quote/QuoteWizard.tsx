@@ -6,7 +6,7 @@ import { runEngine } from "@/lib/engine";
 import { useQuoteDraft } from "@/lib/quote/draftStore";
 import { computeQuote, money } from "@/lib/quote/math";
 import { useSettings } from "@/lib/settings";
-import { STEPS, toQuoteContext, type StepId } from "@/lib/quote/state";
+import { STEPS, deviceRole, toQuoteContext, type QuoteState, type StepId } from "@/lib/quote/state";
 import AddonsStep from "./steps/AddonsStep";
 import DevicesStep from "./steps/DevicesStep";
 import PlanStep from "./steps/PlanStep";
@@ -16,11 +16,30 @@ import WhoStep from "./steps/WhoStep";
 
 function nextBlockedReason(
   stepId: StepId,
-  deviceCount: number,
+  state: QuoteState,
 ): string | null {
-  if (stepId === "devices" && deviceCount === 0) {
-    return "Add at least one device before continuing.";
+  if (stepId !== "devices") return null;
+
+  const phoneLines = state.devices.filter((d) => deviceRole(d) === "line");
+  if (phoneLines.length < state.lines) {
+    return "Finish each smartphone line before continuing.";
   }
+
+  for (const line of phoneLines) {
+    if (!line.currentDeviceId && !line.currentPhoneLabel) {
+      return "Pick the current phone on every line.";
+    }
+    if (!line.intent) {
+      return "Choose BYOD, keep, or upgrade on every line.";
+    }
+    if (
+      line.intent === "upgrade" &&
+      (!line.deviceId || line.deviceId === "customer-phone")
+    ) {
+      return "Pick the new phone for each upgrade line.";
+    }
+  }
+
   return null;
 }
 
@@ -55,7 +74,7 @@ export default function QuoteWizard() {
   };
 
   const goNext = () => {
-    const blocked = nextBlockedReason(step.id, state.devices.length);
+    const blocked = nextBlockedReason(step.id, state);
     if (blocked) {
       setWarn(blocked);
       return;
