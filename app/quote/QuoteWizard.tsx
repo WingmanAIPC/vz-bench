@@ -6,6 +6,7 @@ import { runEngine } from "@/lib/engine";
 import { useQuoteDraft } from "@/lib/quote/draftStore";
 import { computeQuote, money } from "@/lib/quote/math";
 import { useSettings } from "@/lib/settings";
+import { appliedFirmTotal } from "@/lib/quote/promoApply";
 import { STEPS, deviceRole, toQuoteContext, type QuoteState, type StepId } from "@/lib/quote/state";
 import AddonsStep from "./steps/AddonsStep";
 import DevicesStep from "./steps/DevicesStep";
@@ -65,6 +66,14 @@ export default function QuoteWizard() {
   const math = useMemo(
     () => computeQuote(state, engine, settings),
     [state, engine, settings],
+  );
+  const appliedCredits = useMemo(
+    () =>
+      appliedFirmTotal(
+        engine.byDevice.flatMap((d) => d.bestStack),
+        state.appliedPromos,
+      ),
+    [engine, state.appliedPromos],
   );
 
   const goto = (index: number) => {
@@ -164,9 +173,9 @@ export default function QuoteWizard() {
             <span className="font-semibold tabular-nums">
               {money(math.monthlyTotal)}
               <span className="font-normal text-muted">/mo</span>
-              {engine.total > 0 && (
+              {appliedCredits > 0 && (
                 <span className="ml-2 text-good">
-                  −{money(engine.total)} credits
+                  −{money(appliedCredits)} credits
                 </span>
               )}
             </span>

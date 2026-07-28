@@ -440,6 +440,42 @@ describe("the quote tape", () => {
     expect(math.financingTermMonths).toBe(24);
   });
 
+  it("lets each Simplicity phone pick its own financing term", () => {
+    const math = computeQuote(
+      base({
+        planFamily: "simplicity",
+        planTier: "simplicity",
+        linePlans: [],
+        portIn: true,
+        lines: 2,
+        simplicityFinancingMonths: 36,
+        devices: [
+          {
+            key: "a",
+            deviceId: "iphone-17",
+            deviceMode: "finance",
+            financingMonths: 12,
+            retail: 600,
+            protect: false,
+          },
+          {
+            key: "b",
+            deviceId: "iphone-17-pro",
+            deviceMode: "finance",
+            financingMonths: 24,
+            retail: 1200,
+            protect: false,
+          },
+        ],
+      }),
+      emptyEngine,
+    );
+    // $600/12 + $1200/24 = $50 + $50 = $100
+    expect(math.bestBuyDeviceNetMonthly).toBe(100);
+    expect(math.financedByDevice).toHaveLength(2);
+    expect(math.financingTermMonths).toBe(24);
+  });
+
   it("puts myPlan device financing on the Verizon bill", () => {
     const math = computeQuote(
       base({
@@ -660,6 +696,61 @@ describe("plan family toggle", () => {
     expect(back.planFamily).toBe("myplan");
     expect(back.planTier).not.toBe("simplicity");
     expect(back.linePlans).toHaveLength(back.lines);
+  });
+
+  it("applies a near-miss plan change to only that line", () => {
+    const start = quoteReducer(INITIAL_STATE, {
+      type: "set",
+      patch: {
+        lines: 3,
+        linePlans: ["welcome", "welcome", "welcome"],
+        planFamily: "myplan",
+        devices: [
+          {
+            key: "line-0",
+            deviceId: "iphone-17",
+            deviceMode: "finance",
+            role: "line",
+            lineIndex: 0,
+            planTier: "welcome",
+            retail: 829.99,
+          },
+          {
+            key: "line-1",
+            deviceId: "iphone-17",
+            deviceMode: "finance",
+            role: "line",
+            lineIndex: 1,
+            planTier: "welcome",
+            retail: 829.99,
+          },
+          {
+            key: "line-2",
+            deviceId: "iphone-17",
+            deviceMode: "keep-current",
+            role: "line",
+            lineIndex: 2,
+            planTier: "welcome",
+          },
+        ],
+      },
+    });
+
+    const next = quoteReducer(start, {
+      type: "applyNearMiss",
+      miss: {
+        promo: { id: "demo", title: "Demo", ost: "1", category: "trade", channels: ["omni"], endingSoon: false, verified: true, requires: { txnTypes: ["upgrade"], planTiers: ["ultimate"] }, value: () => null },
+        deviceKey: "line-0",
+        reason: { kind: "plan-tier", need: ["ultimate", "plus"], got: "welcome" },
+        valueIfUnblocked: 500,
+        fix: "Move to Plus",
+      },
+    });
+
+    expect(next.devices.find((d) => d.key === "line-0")?.planTier).toBe("plus");
+    expect(next.devices.find((d) => d.key === "line-1")?.planTier).toBe("welcome");
+    expect(next.linePlans).toEqual(["plus", "welcome", "welcome"]);
+    expect(next.appliedPromos).toContain("line-0::demo");
   });
 });
 

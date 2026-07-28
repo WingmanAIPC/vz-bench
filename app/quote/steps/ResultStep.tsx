@@ -8,6 +8,7 @@ import { MEMBERSHIPS } from "@/config/protection";
 import { getDevice } from "@/data/devices";
 import { getTradeDevice } from "@/data/tradeTiers";
 import { money } from "@/lib/quote/math";
+import { appliedFirmTotal, isPromoApplied } from "@/lib/quote/promoApply";
 import type { QuoteDeviceState } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
 import SaveQuote from "../SaveQuote";
@@ -61,6 +62,13 @@ export default function ResultStep({
   const financedDevices = state.devices.filter(
     (d) => (d.deviceMode ?? "finance") === "finance",
   );
+
+  const appliedStack = engine.byDevice
+    .flatMap((d) => d.bestStack)
+    .filter((item) =>
+      isPromoApplied(state.appliedPromos, item.deviceKey, item.promo.id),
+    );
+  const appliedTotal = appliedFirmTotal(appliedStack, state.appliedPromos);
 
   return (
     <div className="grid gap-4">
@@ -187,7 +195,12 @@ export default function ResultStep({
                 math.creditMonthly > 0 ? money(math.deviceGrossMonthly) : undefined
               }
             >
-              Simplicity · {math.financingTermMonths} months
+              {math.financedByDevice.length > 1 &&
+              new Set(math.financedByDevice.map((d) => d.months)).size > 1
+                ? math.financedByDevice
+                    .map((d) => `${money(d.monthly)}/${d.months}mo`)
+                    .join(" · ")
+                : `Simplicity · ${math.financingTermMonths} months`}
               {math.creditMonthly > 0 &&
                 ` · ${money(math.creditMonthly)} in monthly credits`}
             </Row>
@@ -276,32 +289,61 @@ export default function ResultStep({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Stat
-          label="First bill"
-          value={`${money(math.firstBillLow)}–${money(math.firstBillHigh)}`}
-          detail={
-            math.activationTotal > 0
-              ? `Includes ${money(math.activationTotal)} in activation or upgrade fees`
-              : "No activation or upgrade fees on this order"
-          }
-        />
-        <Stat
-          label={`${math.financingTermMonths} months`}
-          value={money(math.termTotal)}
-          detail="After one-time credits"
-        />
+      <div className="rounded-2xl border border-border bg-surface p-5">
+        <p className="text-xs font-medium uppercase tracking-wider text-muted">
+          First bill
+        </p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums">
+          {money(math.firstBillLow)}
+          <span className="mx-1.5 text-lg font-normal text-muted">to</span>
+          {money(math.firstBillHigh)}
+        </p>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Verizon&apos;s first bill is almost never one clean month. It usually
+          covers the leftover days in the current cycle{" "}
+          <span className="text-foreground">plus</span> the next full month up
+          front
+          {math.activationTotal > 0
+            ? `, plus about ${money(math.activationTotal)} in activation or upgrade fees`
+            : ""}
+          .
+        </p>
+        <div className="mt-3 grid gap-2 border-t border-border pt-3 text-sm sm:grid-cols-2">
+          <div className="rounded-xl bg-surface-2 px-3 py-2.5">
+            <p className="text-xs uppercase tracking-wider text-muted">
+              Closer to {money(math.firstBillLow)}
+            </p>
+            <p className="mt-0.5 text-muted">
+              If they activate near a cycle start — roughly one month
+              {math.activationTotal > 0 ? " + fees" : ""}.
+            </p>
+          </div>
+          <div className="rounded-xl bg-surface-2 px-3 py-2.5">
+            <p className="text-xs uppercase tracking-wider text-muted">
+              Closer to {money(math.firstBillHigh)}
+            </p>
+            <p className="mt-0.5 text-muted">
+              If they activate mid-cycle — partial month + next month billed
+              together
+              {math.activationTotal > 0 ? " + fees" : ""}.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {(engine.total > 0 || math.oneTimeCredits > 0 || engine.upTo > 0) && (
+      <Stat
+        label={`${math.financingTermMonths}-month total`}
+        value={money(math.termTotal)}
+        detail="Service, devices, and fees over the financing term, after one-time credits"
+      />
+
+      {(appliedTotal > 0 || math.oneTimeCredits > 0 || engine.upTo > 0) && (
         <div className="rounded-2xl border border-good/30 bg-good/5 p-5">
           <p className="mb-3 text-sm font-semibold text-good">
-            {money(engine.total)} in promotions
+            {money(appliedTotal)} in promotions
           </p>
           <div className="grid gap-2">
-            {engine.byDevice
-              .flatMap((d) => d.bestStack)
-              .map((item) => (
+            {appliedStack.map((item) => (
                 <div
                   key={`${item.deviceKey}:${item.promo.id}`}
                   className="flex items-baseline justify-between gap-3 text-sm"
@@ -526,7 +568,9 @@ function buildTape(
 
   lines.push("");
   lines.push(`Combined monthly: ${money(math.monthlyTotal)}`);
-  lines.push(`First bill: ${money(math.firstBillLow)}–${money(math.firstBillHigh)}`);
+  lines.push(
+    `First bill: ${money(math.firstBillLow)} to ${money(math.firstBillHigh)} (partial cycle + next month${math.activationTotal > 0 ? ` + ${money(math.activationTotal)} fees` : ""})`,
+  );
   lines.push(
     `${math.financingTermMonths}-month total: ${money(math.termTotal)}`,
   );
@@ -541,10 +585,15 @@ function buildTape(
     }
   }
 
-  const stack = engine.byDevice.flatMap((d) => d.bestStack);
+  const stack = engine.byDevice
+    .flatMap((d) => d.bestStack)
+    .filter((item) =>
+      isPromoApplied(state.appliedPromos, item.deviceKey, item.promo.id),
+    );
   if (stack.length) {
+    const total = appliedFirmTotal(stack, state.appliedPromos);
     lines.push("");
-    lines.push(`Promotions (${money(engine.total)}):`);
+    lines.push(`Promotions (${money(total)}):`);
     for (const item of stack) {
       const amount = item.promo.valuesPending
         ? "see OST"

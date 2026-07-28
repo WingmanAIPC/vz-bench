@@ -6,6 +6,7 @@ import { PLAN_LABELS } from "@/config/pricing";
 import { getDevice } from "@/data/devices";
 import type { EngineResult } from "@/lib/engine/types";
 import type { QuoteMath } from "@/lib/quote/math";
+import { appliedFirmTotal } from "@/lib/quote/promoApply";
 import type { QuoteState } from "@/lib/quote/state";
 
 type Phase =
@@ -62,7 +63,10 @@ export default function SaveQuote({
       monthlyTotal: math.monthlyTotal,
       savingsMonthly: math.savingsMonthly,
       savingsAnnual: math.savingsAnnual,
-      promoTotal: engine.total,
+      promoTotal: appliedFirmTotal(
+        engine.byDevice.flatMap((d) => d.bestStack),
+        state.appliedPromos,
+      ),
       firstBillLow: math.firstBillLow,
       firstBillHigh: math.firstBillHigh,
       deviceNames: state.devices

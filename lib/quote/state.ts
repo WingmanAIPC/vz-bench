@@ -1,5 +1,6 @@
 import {
   type MyPlanTier,
+  type SimplicityFinancingTerm,
   type TabletPlanTier,
   highestMyPlan,
   syncLinePlans,
@@ -8,11 +9,13 @@ import type { ProtectionLevel } from "@/config/protection";
 import { getDevice } from "@/data/devices";
 import type {
   Channel,
+  NearMiss,
   PlanTier,
   QuoteContext,
   TradeTier,
   TxnType,
 } from "@/lib/engine/types";
+import { applyNearMissFix, promoApplyKey } from "./promoApply";
 
 export type DeviceMode = "keep-current" | "finance" | "outright";
 export type PlanFamily = "myplan" | "simplicity";
@@ -36,6 +39,11 @@ export interface QuoteDeviceState {
   intent?: DeviceIntent;
   /** Per-line myPlan tier for promo eligibility (ignored on Simplicity). */
   planTier?: PlanTier;
+  /**
+   * Simplicity Best Buy financing term for this handset. Falls back to
+   * account-level simplicityFinancingMonths when unset.
+   */
+  financingMonths?: SimplicityFinancingTerm;
   /** What they're trading, from the trade catalogue. Resolves tier per offer. */
   tradeDeviceId?: string;
   /** Fallback for a phone not in the catalogue. Ignored when tradeDeviceId is set. */
@@ -81,12 +89,20 @@ export interface QuoteState {
   simplicityDiscounts: string[];
   /** Rep confirmed the customer uploaded their previous carrier bill. */
   simplicityBillUploaded: boolean;
-  /** Best Buy financing term for Simplicity handset payments. */
-  simplicityFinancingMonths: 12 | 24 | 36 | 48;
+  /**
+   * Default Best Buy financing term for new Simplicity handsets. Each device
+   * can override via QuoteDeviceState.financingMonths.
+   */
+  simplicityFinancingMonths: SimplicityFinancingTerm;
   /** Home internet tier id, or none. */
   homeInternet: string;
   /** "promoId::index" for each hand-checked condition. */
   checkedNotes: string[];
+  /**
+   * Promos the rep has applied to the quote total.
+   * Keys are `${deviceKey}::${promoId}` via promoApplyKey().
+   */
+  appliedPromos: string[];
 }
 
 export const CUSTOMER_PHONE_ID = "customer-phone";
@@ -110,6 +126,7 @@ export const INITIAL_STATE: QuoteState = {
   simplicityFinancingMonths: 36,
   homeInternet: "",
   checkedNotes: [],
+  appliedPromos: [],
 };
 
 export type QuoteAction =
@@ -121,6 +138,8 @@ export type QuoteAction =
   | { type: "togglePerk"; id: string }
   | { type: "toggleSimplicityDiscount"; id: string }
   | { type: "toggleNote"; id: string }
+  | { type: "toggleAppliedPromo"; deviceKey: string; promoId: string }
+  | { type: "applyNearMiss"; miss: NearMiss }
   | { type: "reset" };
 
 export function deviceRole(device: QuoteDeviceState): DeviceRole {
@@ -130,6 +149,17 @@ export function deviceRole(device: QuoteDeviceState): DeviceRole {
     return "connected";
   }
   return "line";
+}
+
+/** Effective financing term for a financed handset. */
+export function deviceFinancingMonths(
+  device: QuoteDeviceState,
+  state: Pick<QuoteState, "planFamily" | "planTier" | "simplicityFinancingMonths">,
+): number {
+  const isSimplicity =
+    state.planFamily === "simplicity" || state.planTier === "simplicity";
+  if (!isSimplicity) return 36;
+  return device.financingMonths ?? state.simplicityFinancingMonths;
 }
 
 export function normalizePlanFields(
@@ -281,10 +311,14 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
           {
             key: `${action.deviceId}-${Date.now().toString(36)}`,
             deviceId: action.deviceId,
-            deviceMode: role === "line" ? "finance" : "finance",
+            deviceMode: "finance",
             role,
             retail: getDevice(action.deviceId)?.retail,
             protect: true,
+            financingMonths:
+              state.planFamily === "simplicity"
+                ? state.simplicityFinancingMonths
+                : undefined,
             planTier:
               state.planFamily === "simplicity"
                 ? "simplicity"
@@ -356,6 +390,20 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
           ? state.checkedNotes.filter((n) => n !== action.id)
           : [...state.checkedNotes, action.id],
       };
+
+    case "toggleAppliedPromo": {
+      const key = promoApplyKey(action.deviceKey, action.promoId);
+      const has = state.appliedPromos.includes(key);
+      return {
+        ...state,
+        appliedPromos: has
+          ? state.appliedPromos.filter((k) => k !== key)
+          : [...state.appliedPromos, key],
+      };
+    }
+
+    case "applyNearMiss":
+      return applyNearMissFix(state, action.miss);
 
     case "reset":
       return INITIAL_STATE;

@@ -97,6 +97,25 @@ body {
   animation: step-fade 160ms ease-out;
 }
 
+@keyframes promo-applied {
+  0% {
+    transform: scale(0.985);
+    box-shadow: 0 0 0 0 rgba(53, 194, 106, 0);
+  }
+  45% {
+    transform: scale(1.015);
+    box-shadow: 0 0 28px rgba(53, 194, 106, 0.4);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 1px rgba(53, 194, 106, 0.35);
+  }
+}
+
+.promo-apply-success {
+  animation: promo-applied 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -107,7 +126,8 @@ body {
 
   .skeleton,
   .toast-enter,
-  .step-fade {
+  .step-fade,
+  .promo-apply-success {
     animation: none !important;
   }
 }

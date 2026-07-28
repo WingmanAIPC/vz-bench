@@ -7,6 +7,7 @@ import {
   MYPLAN_TIER_ORDER,
   PLAN_LABELS,
   SIMPLICITY_FINANCING_TERMS,
+  type SimplicityFinancingTerm,
 } from "@/config/pricing";
 import { DEVICES, getDevice } from "@/data/devices";
 import {
@@ -20,16 +21,18 @@ import {
   getTradeDevice,
   tradeTierSummary,
 } from "@/data/tradeTiers";
-import type { Brand, DeviceKind, PlanTier } from "@/lib/engine/types";
+import type { Brand, DeviceKind, DeviceResult, PlanTier } from "@/lib/engine/types";
 import { money } from "@/lib/quote/math";
 import {
   CUSTOMER_PHONE_ID,
+  deviceFinancingMonths,
   type DeviceIntent,
   type DeviceMode,
   type QuoteDeviceState,
   deviceRole,
 } from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
+
 const KIND_LABELS: Record<DeviceKind, string> = {
   phone: "Phones",
   tablet: "Tablets",
@@ -48,9 +51,8 @@ const BRAND_FILTERS: { id: Brand | "all"; label: string }[] = [
   { id: "motorola", label: "Motorola" },
 ];
 
-export default function DevicesStep({ state, dispatch }: StepProps) {
+export default function DevicesStep({ state, dispatch, engine }: StepProps) {
   const isSimplicity = state.planFamily === "simplicity";
-  const termMonths = isSimplicity ? state.simplicityFinancingMonths : 36;
 
   useEffect(() => {
     dispatch({ type: "ensurePhoneLines" });
@@ -74,44 +76,15 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
     );
   }, [connectedQuery]);
 
+  const resultFor = (key: string) =>
+    engine.byDevice.find((d) => d.deviceKey === key);
+
   return (
     <div className="grid gap-3">
       <StepHeading
         title="What phones do they have?"
         hint="For each line, start with the phone they use today — then say if they are bringing it, keeping it, or upgrading."
       />
-
-      {isSimplicity && (
-        <div className="rounded-2xl border border-border bg-surface p-4">
-          <p className="mb-2 text-xs uppercase tracking-wider text-muted">
-            Simplicity financing term
-          </p>
-          <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1">
-            {SIMPLICITY_FINANCING_TERMS.map((months) => (
-              <button
-                key={months}
-                type="button"
-                onClick={() =>
-                  dispatch({
-                    type: "set",
-                    patch: { simplicityFinancingMonths: months },
-                  })
-                }
-                className={`rounded-lg py-2 text-sm font-medium transition-colors ${
-                  state.simplicityFinancingMonths === months
-                    ? "bg-background text-foreground"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                {months} mo
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-xs text-muted">
-            Handset payments go on the Best Buy bill over the term you pick.
-          </p>
-        </div>
-      )}
 
       {phoneLines.map((entry, index) => (
         <PhoneLineCard
@@ -120,18 +93,27 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
           lineNumber={index + 1}
           state={state}
           dispatch={dispatch}
-          termMonths={termMonths}
           isSimplicity={isSimplicity}
+          deviceResult={resultFor(entry.key)}
         />
       ))}
 
       {connected.map((entry) => {
         const device = getDevice(entry.deviceId);
         if (!device) return null;
+        const deviceResult = resultFor(entry.key);
+        const hasSavings = Boolean(
+          deviceResult &&
+            (deviceResult.bestStackTotal > 0 || deviceResult.bestStack.length > 0),
+        );
         return (
           <div
             key={entry.key}
-            className="rounded-2xl border border-border bg-surface p-4"
+            className={`rounded-2xl border p-4 transition-colors ${
+              hasSavings
+                ? "border-good/50 bg-good/5 shadow-[0_0_0_1px_rgba(34,197,94,0.25)]"
+                : "border-border bg-surface"
+            }`}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
@@ -151,7 +133,13 @@ export default function DevicesStep({ state, dispatch }: StepProps) {
                 Remove
               </button>
             </div>
-            <ConnectedPayment entry={entry} dispatch={dispatch} termMonths={termMonths} />
+            <ConnectedPayment
+              entry={entry}
+              dispatch={dispatch}
+              state={state}
+              isSimplicity={isSimplicity}
+            />
+            {deviceResult && <DeviceSavingsBanner result={deviceResult} />}
           </div>
         );
       })}
@@ -238,15 +226,15 @@ function PhoneLineCard({
   lineNumber,
   state,
   dispatch,
-  termMonths,
   isSimplicity,
+  deviceResult,
 }: {
   entry: QuoteDeviceState;
   lineNumber: number;
   state: StepProps["state"];
   dispatch: StepProps["dispatch"];
-  termMonths: number;
   isSimplicity: boolean;
+  deviceResult?: DeviceResult;
 }) {
   const [pickingCurrent, setPickingCurrent] = useState(
     !entry.currentDeviceId && !entry.currentPhoneLabel,
@@ -260,6 +248,15 @@ function PhoneLineCard({
   const newDevice = getDevice(entry.deviceId);
   const intent = entry.intent;
   const upgrading = intent === "upgrade";
+  const termMonths = deviceFinancingMonths(entry, state);
+
+  const hasSavings = Boolean(
+    deviceResult &&
+      (deviceResult.bestStackTotal > 0 || deviceResult.bestStack.length > 0),
+  );
+  const tradeSavings = deviceResult
+    ? tradePromoSavings(deviceResult)
+    : { total: 0, titles: [] as string[] };
 
   const currentMatches = useMemo(() => {
     let list = searchCurrentPhones(query);
@@ -339,6 +336,9 @@ function PhoneLineCard({
       intent: "upgrade",
       deviceMode: "finance",
       protect: true,
+      financingMonths:
+        entry.financingMonths ??
+        (isSimplicity ? state.simplicityFinancingMonths : undefined),
       ...(tradeId ? { tradeDeviceId: tradeId, tradeTier: undefined } : {}),
     });
     if (!newDevice || entry.deviceId === CUSTOMER_PHONE_ID) {
@@ -354,6 +354,9 @@ function PhoneLineCard({
       intent: "upgrade",
       deviceMode: entry.deviceMode === "outright" ? "outright" : "finance",
       protect: true,
+      financingMonths:
+        entry.financingMonths ??
+        (isSimplicity ? state.simplicityFinancingMonths : undefined),
       ...(entry.currentDeviceId && getTradeDevice(entry.currentDeviceId)
         ? { tradeDeviceId: entry.currentDeviceId, tradeTier: undefined }
         : {}),
@@ -365,10 +368,23 @@ function PhoneLineCard({
   const intentOptions = intentOptionsFor(state.txnType);
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-4">
+    <div
+      className={`rounded-2xl border p-4 transition-colors ${
+        hasSavings
+          ? "border-good/50 bg-good/5 shadow-[0_0_0_1px_rgba(34,197,94,0.25)]"
+          : "border-border bg-surface"
+      }`}
+    >
       <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted">
+        <p
+          className={`text-xs font-medium uppercase tracking-wider ${
+            hasSavings ? "text-good" : "text-muted"
+          }`}
+        >
           Line {lineNumber}
+          {hasSavings && deviceResult
+            ? ` · ${money(deviceResult.bestStackTotal)} in offers`
+            : ""}
         </p>
         {!isSimplicity && (
           <select
@@ -513,8 +529,19 @@ function PhoneLineCard({
             onChange={(deviceMode) => patch({ deviceMode })}
           />
 
+          {(entry.deviceMode ?? "finance") === "finance" && isSimplicity && (
+            <FinancingTermPicker
+              value={termMonths as SimplicityFinancingTerm}
+              onChange={(financingMonths) => patch({ financingMonths })}
+            />
+          )}
+
           {(entry.deviceMode ?? "finance") === "finance" && (
-            <TradeInPicker entry={entry} dispatch={dispatch} />
+            <TradeInPicker
+              entry={entry}
+              dispatch={dispatch}
+              tradeSavings={tradeSavings}
+            />
           )}
 
           {(entry.deviceMode ?? "finance") !== "keep-current" && (
@@ -529,11 +556,82 @@ function PhoneLineCard({
         </>
       )}
 
+      {deviceResult && <DeviceSavingsBanner result={deviceResult} />}
+
       {(intent === "byod" || intent === "keep") && (
         <p className="text-sm text-muted">
           No device payment — they are keeping this phone
           {intent === "byod" ? " and bringing it onto the plan" : ""}.
         </p>
+      )}
+    </div>
+  );
+}
+
+function tradePromoSavings(result: DeviceResult): {
+  total: number;
+  titles: string[];
+} {
+  const tradeItems = result.bestStack.filter(
+    (item) =>
+      item.promo.category === "trade" ||
+      item.promo.requires.tradeRequired ||
+      item.promo.tags?.includes("trade"),
+  );
+  const total = tradeItems.reduce((sum, item) => {
+    if (item.value.isMaximum || item.promo.valuesPending) return sum;
+    return sum + item.value.amountOff;
+  }, 0);
+  return {
+    total,
+    titles: tradeItems.map((item) => item.promo.title),
+  };
+}
+
+function DeviceSavingsBanner({ result }: { result: DeviceResult }) {
+  if (!result.bestStack.length) return null;
+
+  const firm = result.bestStack.filter(
+    (item) => !item.value.isMaximum && !item.promo.valuesPending,
+  );
+  const upTo = result.bestStack.filter((item) => item.value.isMaximum);
+  const pending = result.bestStack.filter((item) => item.promo.valuesPending);
+
+  return (
+    <div className="mt-3 rounded-2xl border border-good/40 bg-good/10 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wider text-good">
+            Qualifies for savings
+          </p>
+          <p className="mt-1 text-sm leading-snug text-foreground">
+            {result.bestStack.map((item) => item.promo.title).join(" · ")}
+          </p>
+        </div>
+        {result.bestStackTotal > 0 && (
+          <span className="shrink-0 text-right">
+            <span className="text-lg font-semibold tabular-nums text-good">
+              {money(result.bestStackTotal)}
+            </span>
+            <span className="block text-xs text-muted">in credits</span>
+          </span>
+        )}
+      </div>
+      {(upTo.length > 0 || pending.length > 0) && (
+        <p className="mt-2 text-xs text-muted">
+          {upTo.length > 0 && (
+            <>
+              Up to{" "}
+              {money(upTo.reduce((sum, item) => sum + item.value.amountOff, 0))}{" "}
+              more depends on loan balance.
+            </>
+          )}
+          {upTo.length > 0 && pending.length > 0 ? " " : ""}
+          {pending.length > 0 && <>Some offers still need an OST lookup.</>}
+        </p>
+      )}
+      {firm.length > 0 && result.bestStackTotal === 0 && (
+        <p className="mt-2 text-xs text-good">Offers applied — confirm amounts.</p>
       )}
     </div>
   );
@@ -699,6 +797,41 @@ function PhonePicker({
   );
 }
 
+function FinancingTermPicker({
+  value,
+  onChange,
+}: {
+  value: SimplicityFinancingTerm;
+  onChange: (months: SimplicityFinancingTerm) => void;
+}) {
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+        Financing term
+      </p>
+      <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1">
+        {SIMPLICITY_FINANCING_TERMS.map((months) => (
+          <button
+            key={months}
+            type="button"
+            onClick={() => onChange(months)}
+            className={`rounded-lg py-2 text-sm font-medium transition-colors ${
+              value === months
+                ? "bg-background text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            {months} mo
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-xs text-muted">
+        Best Buy bill for this handset only.
+      </p>
+    </div>
+  );
+}
+
 function PaymentModePicker({
   mode,
   onChange,
@@ -800,13 +933,16 @@ function RetailField({
 function ConnectedPayment({
   entry,
   dispatch,
-  termMonths,
+  state,
+  isSimplicity,
 }: {
   entry: QuoteDeviceState;
   dispatch: StepProps["dispatch"];
-  termMonths: number;
+  state: StepProps["state"];
+  isSimplicity: boolean;
 }) {
   const mode = entry.deviceMode ?? "finance";
+  const termMonths = deviceFinancingMonths(entry, state);
   return (
     <>
       <PaymentModePicker
@@ -819,11 +955,23 @@ function ConnectedPayment({
           })
         }
       />
+      {mode === "finance" && isSimplicity && (
+        <FinancingTermPicker
+          value={termMonths as SimplicityFinancingTerm}
+          onChange={(financingMonths) =>
+            dispatch({
+              type: "patchDevice",
+              key: entry.key,
+              patch: { financingMonths },
+            })
+          }
+        />
+      )}
       <RetailField
         entry={entry}
         mode={mode === "keep-current" ? "finance" : mode}
         termMonths={termMonths}
-        isSimplicity={false}
+        isSimplicity={isSimplicity}
         onChange={(retail) =>
           dispatch({
             type: "patchDevice",
@@ -839,9 +987,11 @@ function ConnectedPayment({
 function TradeInPicker({
   entry,
   dispatch,
+  tradeSavings,
 }: {
   entry: QuoteDeviceState;
   dispatch: StepProps["dispatch"];
+  tradeSavings: { total: number; titles: string[] };
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -860,20 +1010,48 @@ function TradeInPicker({
     ? tradeTierSummary(entry.tradeDeviceId)
     : null;
 
+  const qualifies =
+    Boolean(traded || entry.tradeTier) &&
+    (tradeSavings.total > 0 || tradeSavings.titles.length > 0);
+
   function set(patch: Partial<QuoteDeviceState>) {
     dispatch({ type: "patchDevice", key: entry.key, patch });
   }
 
   return (
     <div className="mt-3">
-      <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+      <p
+        className={`mb-1.5 text-xs uppercase tracking-wider ${
+          qualifies ? "text-good" : "text-muted"
+        }`}
+      >
         Trade-in
+        {qualifies && tradeSavings.total > 0
+          ? ` · ${money(tradeSavings.total)} unlocked`
+          : qualifies
+            ? " · offer unlocked"
+            : ""}
       </p>
 
       {traded ? (
-        <div className="rounded-xl border border-border bg-surface-2 p-3">
+        <div
+          className={`rounded-xl border p-3 transition-colors ${
+            qualifies
+              ? "border-good/50 bg-good/10 shadow-[0_0_24px_rgba(34,197,94,0.18)]"
+              : "border-border bg-surface-2"
+          }`}
+        >
           <div className="flex items-start justify-between gap-3">
-            <p className="font-medium">{traded.name}</p>
+            <div className="min-w-0">
+              <p className="font-medium">{traded.name}</p>
+              {qualifies && (
+                <p className="mt-0.5 text-sm font-medium text-good">
+                  {tradeSavings.total > 0
+                    ? `${money(tradeSavings.total)} trade-in promo value`
+                    : "Qualifies for a trade offer"}
+                </p>
+              )}
+            </div>
             <button
               type="button"
               onClick={() =>
@@ -888,8 +1066,12 @@ function TradeInPicker({
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
               {summary.tier1.length > 0 && (
                 <>
-                  <span className="font-medium text-foreground">Tier 1</span> on
-                  the {summary.tier1.join(" and ")} offer
+                  <span
+                    className={`font-medium ${qualifies ? "text-good" : "text-foreground"}`}
+                  >
+                    Tier 1
+                  </span>{" "}
+                  on the {summary.tier1.join(" and ")} offer
                   {summary.tier1.length > 1 ? "s" : ""}.{" "}
                 </>
               )}
@@ -901,6 +1083,41 @@ function TradeInPicker({
               )}
             </p>
           )}
+          {qualifies && tradeSavings.titles.length > 0 && (
+            <p className="mt-1.5 text-xs text-good">
+              {tradeSavings.titles.join(" · ")}
+            </p>
+          )}
+        </div>
+      ) : entry.tradeTier === 2 ? (
+        <div
+          className={`rounded-xl border p-3 transition-colors ${
+            qualifies
+              ? "border-good/50 bg-good/10 shadow-[0_0_24px_rgba(34,197,94,0.18)]"
+              : "border-border bg-surface-2"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-medium">Other smartphone (Tier 2)</p>
+              {qualifies && (
+                <p className="mt-0.5 text-sm font-medium text-good">
+                  {tradeSavings.total > 0
+                    ? `${money(tradeSavings.total)} trade-in promo value`
+                    : "Qualifies for a trade offer"}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                set({ tradeTier: undefined, tradeDeviceId: undefined })
+              }
+              className="shrink-0 rounded-lg px-2 py-0.5 text-sm text-muted transition-colors hover:text-accent"
+            >
+              Clear
+            </button>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
@@ -931,18 +1148,14 @@ function TradeInPicker({
               set({ tradeTier: 2, tradeDeviceId: undefined });
               setOpen(false);
             }}
-            className={`rounded-lg py-2 text-sm font-medium transition-colors ${
-              entry.tradeTier === 2
-                ? "bg-background text-foreground"
-                : "text-muted hover:text-foreground"
-            }`}
+            className="rounded-lg py-2 text-sm font-medium text-muted transition-colors hover:text-foreground"
           >
             Other
           </button>
         </div>
       )}
 
-      {open && !traded && (
+      {open && !traded && entry.tradeTier !== 2 && (
         <div className="mt-2 rounded-xl border border-border bg-surface-2 p-2">
           <input
             type="search"
@@ -976,7 +1189,7 @@ function TradeInPicker({
         </div>
       )}
 
-      {entry.tradeTier === 2 && !traded && (
+      {entry.tradeTier === 2 && !traded && !qualifies && (
         <p className="mt-1.5 text-xs text-muted">
           Any smartphone not on a Tier 1 list. It typically pays about half.
         </p>

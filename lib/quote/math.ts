@@ -28,7 +28,11 @@ import {
 } from "@/config/protection";
 import { getDevice } from "@/data/devices";
 import type { EngineResult, PlanTier } from "@/lib/engine/types";
-import type { QuoteDeviceState, QuoteState } from "./state";
+import {
+  deviceFinancingMonths,
+  type QuoteDeviceState,
+  type QuoteState,
+} from "./state";
 
 /** Rep-supplied values for things the promo guide does not carry. */
 export interface QuoteOverrides {
@@ -91,6 +95,17 @@ export interface QuoteMath {
   oneTimeCredits: number;
   /** Ceiling from "up to" offers, deliberately kept separate. */
   upTo: number;
+
+  /**
+   * Per financed device: term + gross monthly. Used when Simplicity lines
+   * pick different Best Buy terms.
+   */
+  financedByDevice: {
+    key: string;
+    months: number;
+    retail: number;
+    monthly: number;
+  }[];
 
   /** Device payments on the Verizon bill (myPlan DPP). */
   verizonDeviceNetMonthly: number;
@@ -164,10 +179,6 @@ export function computeQuote(
   const perksTotal = chosenPerks.reduce((sum, p) => sum + p.price, 0);
   const perksSavings = chosenPerks.reduce((sum, p) => sum + p.savings, 0);
 
-  const financingTermMonths = isSimplicity
-    ? state.simplicityFinancingMonths
-    : MYPLAN_TERM_MONTHS;
-
   const connected = connectedPricingFor(state);
 
   const financedDevices = state.devices.filter(
@@ -190,7 +201,32 @@ export function computeQuote(
     devicesNeedingRetail.length -
     devicesNeedingRetail.filter((d) => typeof d.retail === "number").length;
 
-  const deviceGrossMonthly = financedRetailTotal / financingTermMonths;
+  const financedByDevice = financedDevices.map((d) => {
+    const months = deviceFinancingMonths(d, state);
+    const retail = d.retail ?? 0;
+    return {
+      key: d.key,
+      months,
+      retail,
+      monthly: retail / months,
+    };
+  });
+
+  const deviceGrossMonthly = financedByDevice.reduce(
+    (sum, d) => sum + d.monthly,
+    0,
+  );
+
+  const financingTermMonths = isSimplicity
+    ? financedByDevice.length > 0
+      ? Math.max(...financedByDevice.map((d) => d.months))
+      : state.simplicityFinancingMonths
+    : MYPLAN_TERM_MONTHS;
+
+  const mixedFinancingTerms =
+    isSimplicity &&
+    new Set(financedByDevice.map((d) => d.months)).size > 1;
+
   const bestBuyOneTimeTotal = outrightDevices.reduce(
     (sum, d) => sum + (d.retail ?? 0),
     0,
@@ -199,6 +235,11 @@ export function computeQuote(
   let creditMonthly = 0;
   let oneTimeCredits = 0;
   for (const item of engine.byDevice.flatMap((d) => d.bestStack)) {
+    if (
+      !state.appliedPromos.includes(`${item.deviceKey}::${item.promo.id}`)
+    ) {
+      continue;
+    }
     if (item.promo.valuesPending) continue;
     if (item.value.isMaximum) continue;
     if (item.value.termMonths > 0) {
@@ -290,8 +331,17 @@ export function computeQuote(
   const firstBillLow = monthlyTotal + activationTotal;
   const firstBillHigh = monthlyTotal * 2 + activationTotal;
 
-  const termTotal =
-    monthlyTotal * financingTermMonths + activationTotal - oneTimeCredits;
+  // With mixed Simplicity terms, multiplying the whole monthly by one term
+  // double-counts short devices. Horizon = longest financed term; device cost
+  // is full retail once, credits applied over that horizon.
+  const serviceMonthly = monthlyTotal - deviceNetMonthly;
+  const termTotal = mixedFinancingTerms
+    ? serviceMonthly * financingTermMonths +
+      financedRetailTotal +
+      activationTotal -
+      oneTimeCredits -
+      creditMonthly * financingTermMonths
+    : monthlyTotal * financingTermMonths + activationTotal - oneTimeCredits;
 
   const savingsBreakdown = [
     { label: "Device credits", monthly: round(creditMonthly) },
@@ -346,6 +396,10 @@ export function computeQuote(
     creditMonthly: round(creditMonthly),
     oneTimeCredits,
     upTo: engine.upTo,
+    financedByDevice: financedByDevice.map((d) => ({
+      ...d,
+      monthly: round(d.monthly),
+    })),
     verizonDeviceNetMonthly,
     bestBuyDeviceNetMonthly,
     bestBuyOneTimeTotal: round(bestBuyOneTimeTotal),
@@ -486,9 +540,21 @@ function caveatsFor(
   }
 
   if (isSimplicity && state.devices.some((d) => deviceMode(d) === "finance")) {
-    caveats.push(
-      `Simplicity handset payments go on the Best Buy bill over ${state.simplicityFinancingMonths} months.`,
+    const terms = new Set(
+      state.devices
+        .filter((d) => deviceMode(d) === "finance")
+        .map((d) => deviceFinancingMonths(d, state)),
     );
+    if (terms.size > 1) {
+      caveats.push(
+        `Simplicity handset payments go on the Best Buy bill over mixed terms (${[...terms].sort((a, b) => a - b).join(", ")} months).`,
+      );
+    } else {
+      const months = [...terms][0] ?? state.simplicityFinancingMonths;
+      caveats.push(
+        `Simplicity handset payments go on the Best Buy bill over ${months} months.`,
+      );
+    }
   }
 
   if (activationTotal > 0 && !overrides.confirmed.includes("activationPerLine")) {

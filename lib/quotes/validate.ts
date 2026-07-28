@@ -118,6 +118,12 @@ function parseDevice(value: unknown): QuoteDeviceState | null {
     ...(tradeLabel ? { tradeLabel } : {}),
     retail: retail !== undefined && retail >= 0 ? Math.min(retail, 100_000) : undefined,
     protect: value.protect === true,
+    ...(value.financingMonths === 12 ||
+    value.financingMonths === 24 ||
+    value.financingMonths === 36 ||
+    value.financingMonths === 48
+      ? { financingMonths: value.financingMonths }
+      : {}),
   };
 }
 
@@ -204,6 +210,7 @@ export function parseQuoteState(value: unknown): QuoteState | null {
     simplicityFinancingMonths: financingMonths(value.simplicityFinancingMonths),
     homeInternet: str(value.homeInternet, 60) ?? "",
     checkedNotes: stringList(value.checkedNotes),
+    appliedPromos: stringList(value.appliedPromos),
   };
 }
 
