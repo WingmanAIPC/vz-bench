@@ -25,7 +25,11 @@ import type { Brand, DeviceKind, DeviceResult, PlanTier } from "@/lib/engine/typ
 import { money } from "@/lib/quote/math";
 import {
   CUSTOMER_PHONE_ID,
+  CUSTOMER_TABLET_ID,
+  CUSTOMER_WATCH_ID,
+  connectedKindOf,
   deviceFinancingMonths,
+  isPlaceholderDevice,
   type DeviceIntent,
   type DeviceMode,
   type QuoteDeviceState,
@@ -41,7 +45,7 @@ const KIND_LABELS: Record<DeviceKind, string> = {
   other: "Other",
 };
 
-const CONNECTED_KINDS: DeviceKind[] = ["tablet", "watch", "hotspot", "other"];
+const HOTSPOT_KINDS: DeviceKind[] = ["hotspot", "other"];
 
 const BRAND_FILTERS: { id: Brand | "all"; label: string }[] = [
   { id: "all", label: "All" },
@@ -56,25 +60,47 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
 
   useEffect(() => {
     dispatch({ type: "ensurePhoneLines" });
-  }, [dispatch, state.lines, state.planFamily, state.linePlans.length]);
+  }, [
+    dispatch,
+    state.lines,
+    state.tabletLines,
+    state.watchLines,
+    state.planFamily,
+    state.linePlans.length,
+  ]);
 
   const phoneLines = state.devices
     .filter((d) => deviceRole(d) === "line")
     .sort((a, b) => (a.lineIndex ?? 0) - (b.lineIndex ?? 0));
 
-  const connected = state.devices.filter((d) => deviceRole(d) === "connected");
+  const tablets = state.devices
+    .filter(
+      (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "tablet",
+    )
+    .sort((a, b) => (a.connectedIndex ?? 0) - (b.connectedIndex ?? 0));
 
-  const [addingConnected, setAddingConnected] = useState(false);
-  const [connectedQuery, setConnectedQuery] = useState("");
+  const watches = state.devices
+    .filter(
+      (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "watch",
+    )
+    .sort((a, b) => (a.connectedIndex ?? 0) - (b.connectedIndex ?? 0));
 
-  const connectedMatches = useMemo(() => {
-    const needle = connectedQuery.trim().toLowerCase();
+  const hotspots = state.devices.filter(
+    (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "other",
+  );
+
+  const [addingHotspot, setAddingHotspot] = useState(false);
+  const [hotspotQuery, setHotspotQuery] = useState("");
+
+  const hotspotMatches = useMemo(() => {
+    const needle = hotspotQuery.trim().toLowerCase();
     return DEVICES.filter(
       (d) =>
-        CONNECTED_KINDS.includes(d.kind) &&
+        HOTSPOT_KINDS.includes(d.kind) &&
+        !isPlaceholderDevice(d.id) &&
         (!needle || d.name.toLowerCase().includes(needle)),
     );
-  }, [connectedQuery]);
+  }, [hotspotQuery]);
 
   const resultFor = (key: string) =>
     engine.byDevice.find((d) => d.deviceKey === key);
@@ -82,8 +108,8 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
   return (
     <div className="grid gap-3">
       <StepHeading
-        title="What phones do they have?"
-        hint="For each line, start with the phone they use today — then say if they are bringing it, keeping it, or upgrading."
+        title="What devices do they have?"
+        hint="Phones first — then a slot for each tablet and watch line from Who. Pick the model and how they pay."
       />
 
       {phoneLines.map((entry, index) => (
@@ -98,7 +124,45 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
         />
       ))}
 
-      {connected.map((entry) => {
+      {tablets.length > 0 && (
+        <StepHeading
+          title="Tablet lines"
+          hint={`${tablets.length} tablet line${tablets.length > 1 ? "s" : ""} from Who — pick a model for each.`}
+        />
+      )}
+      {tablets.map((entry, index) => (
+        <ConnectedLineCard
+          key={entry.key}
+          entry={entry}
+          lineNumber={index + 1}
+          kind="tablet"
+          state={state}
+          dispatch={dispatch}
+          isSimplicity={isSimplicity}
+          deviceResult={resultFor(entry.key)}
+        />
+      ))}
+
+      {watches.length > 0 && (
+        <StepHeading
+          title="Watch lines"
+          hint={`${watches.length} watch line${watches.length > 1 ? "s" : ""} from Who — pick a model for each.`}
+        />
+      )}
+      {watches.map((entry, index) => (
+        <ConnectedLineCard
+          key={entry.key}
+          entry={entry}
+          lineNumber={index + 1}
+          kind="watch"
+          state={state}
+          dispatch={dispatch}
+          isSimplicity={isSimplicity}
+          deviceResult={resultFor(entry.key)}
+        />
+      ))}
+
+      {hotspots.map((entry) => {
         const device = getDevice(entry.deviceId);
         if (!device) return null;
         const deviceResult = resultFor(entry.key);
@@ -144,37 +208,37 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
         );
       })}
 
-      {!addingConnected && (
+      {!addingHotspot && (
         <button
           type="button"
-          onClick={() => setAddingConnected(true)}
+          onClick={() => setAddingHotspot(true)}
           className="rounded-2xl border border-dashed border-border py-4 text-sm font-medium text-muted transition-colors hover:text-foreground"
         >
-          + Add tablet, watch, or hotspot
+          + Add hotspot
         </button>
       )}
 
-      {addingConnected && (
+      {addingHotspot && (
         <div className="rounded-2xl border border-border bg-surface p-3">
           <div className="mb-3 flex items-center gap-2">
             <input
               type="search"
               autoFocus
-              value={connectedQuery}
-              onChange={(event) => setConnectedQuery(event.target.value)}
-              placeholder="Search tablets, watches…"
+              value={hotspotQuery}
+              onChange={(event) => setHotspotQuery(event.target.value)}
+              placeholder="Search hotspots…"
               className="w-full rounded-xl border border-border bg-background px-3 py-2.5 outline-none placeholder:text-muted/60"
             />
             <button
               type="button"
-              onClick={() => setAddingConnected(false)}
+              onClick={() => setAddingHotspot(false)}
               className="shrink-0 rounded-lg px-3 py-2 text-sm text-muted"
             >
               Done
             </button>
           </div>
           <div className="max-h-72 overflow-y-auto">
-            {connectedMatches.map((device) => (
+            {hotspotMatches.map((device) => (
               <button
                 key={device.id}
                 type="button"
@@ -184,8 +248,8 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
                     deviceId: device.id,
                     role: "connected",
                   });
-                  setConnectedQuery("");
-                  setAddingConnected(false);
+                  setHotspotQuery("");
+                  setAddingHotspot(false);
                 }}
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2"
               >
@@ -193,20 +257,19 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
                 <span>{device.name}</span>
               </button>
             ))}
-            {connectedMatches.length === 0 && (
+            {hotspotMatches.length === 0 && (
               <p className="py-6 text-center text-sm text-muted">
-                No matches for “{connectedQuery}”.
+                No matches for “{hotspotQuery}”.
               </p>
             )}
           </div>
         </div>
       )}
 
-      {state.devices.some((d) => getDevice(d.deviceId)?.kind === "tablet") && (
+      {(state.tabletLines > 0 || state.watchLines > 0) && (
         <Callout title="Connected-device service">
-          Tablets and watches are not smartphone lines. Go back to Plan to pick
-          the tablet tier. Watches always use Number Share; 50% seats come from
-          the phone plan automatically.
+          Tablet tier and watch Number Share were set on Plan. Change line
+          counts on Who if you need more or fewer slots.
         </Callout>
       )}
 
@@ -217,6 +280,144 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
           right on one offer and wrong on the next.
         </Callout>
       )}
+    </div>
+  );
+}
+
+function ConnectedLineCard({
+  entry,
+  lineNumber,
+  kind,
+  state,
+  dispatch,
+  isSimplicity,
+  deviceResult,
+}: {
+  entry: QuoteDeviceState;
+  lineNumber: number;
+  kind: "tablet" | "watch";
+  state: StepProps["state"];
+  dispatch: StepProps["dispatch"];
+  isSimplicity: boolean;
+  deviceResult?: DeviceResult;
+}) {
+  const placeholderId =
+    kind === "tablet" ? CUSTOMER_TABLET_ID : CUSTOMER_WATCH_ID;
+  const device = getDevice(entry.deviceId);
+  const chosen =
+    device &&
+    entry.deviceId !== placeholderId &&
+    !isPlaceholderDevice(entry.deviceId);
+  const [picking, setPicking] = useState(!chosen);
+  const [query, setQuery] = useState("");
+  const [brand, setBrand] = useState<Brand | "all">("all");
+
+  const hasSavings = Boolean(
+    deviceResult &&
+      (deviceResult.bestStackTotal > 0 || deviceResult.bestStack.length > 0),
+  );
+
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    let list = DEVICES.filter(
+      (d) => d.kind === kind && !isPlaceholderDevice(d.id),
+    );
+    if (brand !== "all") list = list.filter((d) => d.brand === brand);
+    if (needle) list = list.filter((d) => d.name.toLowerCase().includes(needle));
+    return list.slice(0, 40);
+  }, [kind, query, brand]);
+
+  function pick(id: string) {
+    const next = getDevice(id);
+    dispatch({
+      type: "patchDevice",
+      key: entry.key,
+      patch: {
+        deviceId: id,
+        retail: next?.retail,
+        deviceMode:
+          entry.deviceMode === "outright" ? "outright" : "finance",
+        protect: true,
+        financingMonths:
+          entry.financingMonths ??
+          (isSimplicity ? state.simplicityFinancingMonths : undefined),
+      },
+    });
+    setPicking(false);
+    setQuery("");
+  }
+
+  return (
+    <div
+      className={`rounded-2xl border p-4 transition-colors ${
+        hasSavings
+          ? "border-good/50 bg-good/5 shadow-[0_0_0_1px_rgba(34,197,94,0.25)]"
+          : "border-border bg-surface"
+      }`}
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p
+          className={`text-xs font-medium uppercase tracking-wider ${
+            hasSavings ? "text-good" : "text-muted"
+          }`}
+        >
+          {kind === "tablet" ? "Tablet" : "Watch"} {lineNumber}
+          {hasSavings && deviceResult
+            ? ` · ${money(deviceResult.bestStackTotal)} in offers`
+            : ""}
+        </p>
+      </div>
+
+      <div className="mb-3">
+        <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+          {kind === "tablet" ? "Tablet model" : "Watch model"}
+        </p>
+        {chosen && device && !picking ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <DeviceBadge brand={device.brand} kind={device.kind} />
+              <p className="font-medium">{device.name}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPicking(true)}
+              className="shrink-0 text-sm text-muted hover:text-accent"
+            >
+              Change
+            </button>
+          </div>
+        ) : (
+          <PhonePicker
+            query={query}
+            onQuery={setQuery}
+            brand={brand}
+            onBrand={setBrand}
+            matches={matches}
+            onPick={pick}
+            searchPlaceholder={
+              kind === "tablet" ? "Search tablets…" : "Search watches…"
+            }
+            onCancel={
+              chosen
+                ? () => {
+                    setPicking(false);
+                    setQuery("");
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
+
+      {chosen && (
+        <ConnectedPayment
+          entry={entry}
+          dispatch={dispatch}
+          state={state}
+          isSimplicity={isSimplicity}
+        />
+      )}
+      {deviceResult && <DeviceSavingsBanner result={deviceResult} />}
     </div>
   );
 }
@@ -699,6 +900,7 @@ function PhonePicker({
   onCustomSubmit,
   customHint,
   onCancel,
+  searchPlaceholder = "Search phones…",
 }: {
   query: string;
   onQuery: (value: string) => void;
@@ -711,6 +913,7 @@ function PhonePicker({
   onCustomSubmit?: () => void;
   customHint?: string;
   onCancel?: () => void;
+  searchPlaceholder?: string;
 }) {
   return (
     <div className="rounded-xl border border-border bg-surface-2 p-2">
@@ -736,7 +939,7 @@ function PhonePicker({
           autoFocus
           value={query}
           onChange={(event) => onQuery(event.target.value)}
-          placeholder="Search phones…"
+          placeholder={searchPlaceholder}
           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted/60"
         />
         {onCancel && (

@@ -58,8 +58,27 @@ export default function WhoStep({ state, dispatch }: StepProps) {
           max={10}
           onChange={(lines) => dispatch({ type: "set", patch: { lines } })}
         />
+        <Stepper
+          label="Tablet lines"
+          value={state.tabletLines}
+          min={0}
+          max={10}
+          onChange={(tabletLines) =>
+            dispatch({ type: "set", patch: { tabletLines } })
+          }
+        />
+        <Stepper
+          label="Watch lines"
+          value={state.watchLines}
+          min={0}
+          max={10}
+          onChange={(watchLines) =>
+            dispatch({ type: "set", patch: { watchLines } })
+          }
+        />
         <p className="text-sm leading-relaxed text-muted">
-          Tablets and watches are added on Devices — they are not phone lines.
+          Tablet and watch counts set the plan options next, then device slots
+          on Devices. They are not smartphone lines.
         </p>
 
         {state.txnType !== "upgrade" && (

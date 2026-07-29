@@ -1,6 +1,6 @@
 import { COMP_PRE_TAX, type UnitType, takeHome } from "@/config/comp";
 import { getDevice } from "@/data/devices";
-import type { QuoteState } from "@/lib/quote/state";
+import { isPlaceholderDevice, type QuoteState } from "@/lib/quote/state";
 import type { QuoteOutcome } from "./outcome";
 import type { SavedQuote } from "./store";
 
@@ -25,6 +25,7 @@ export function estimateUnits(state: QuoteState): QuoteUnits {
   const isUpgrade = state.txnType === "upgrade";
 
   for (const entry of state.devices) {
+    if (isPlaceholderDevice(entry.deviceId)) continue;
     const device = getDevice(entry.deviceId);
     if (!device) continue;
 

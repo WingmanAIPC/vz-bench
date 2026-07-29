@@ -4,6 +4,7 @@ import {
   highestMyPlan,
   syncLinePlans,
 } from "@/config/pricing";
+import { getDevice } from "@/data/devices";
 import { INITIAL_STATE, type QuoteDeviceState, type QuoteState } from "@/lib/quote/state";
 import { QUOTE_OUTCOMES, type QuoteOutcome } from "./outcome";
 import type { QuoteSnapshot } from "./store";
@@ -90,6 +91,7 @@ function parseDevice(value: unknown): QuoteDeviceState | null {
   const currentDeviceId = str(value.currentDeviceId, 80);
   const currentPhoneLabel = str(value.currentPhoneLabel, 80);
   const lineIndex = num(value.lineIndex);
+  const connectedIndex = num(value.connectedIndex);
   const planTier = oneOf(value.planTier, PLAN_TIERS, "welcome");
   const hasPlanTier =
     typeof value.planTier === "string" &&
@@ -105,6 +107,9 @@ function parseDevice(value: unknown): QuoteDeviceState | null {
       : {}),
     ...(lineIndex !== undefined && lineIndex >= 0
       ? { lineIndex: Math.min(MAX_LINES, Math.round(lineIndex)) }
+      : {}),
+    ...(connectedIndex !== undefined && connectedIndex >= 0
+      ? { connectedIndex: Math.min(MAX_LINES, Math.round(connectedIndex)) }
       : {}),
     ...(currentDeviceId ? { currentDeviceId } : {}),
     ...(currentPhoneLabel ? { currentPhoneLabel } : {}),
@@ -179,10 +184,40 @@ export function parseQuoteState(value: unknown): QuoteState | null {
   const derivedTier =
     planFamily === "simplicity" ? "simplicity" : highestMyPlan(linePlans);
 
+  let tabletFromDevices = 0;
+  let watchFromDevices = 0;
+  for (const device of devices) {
+    const kind = getDevice(device.deviceId)?.kind;
+    if (kind === "tablet" || device.deviceId === "customer-tablet") {
+      tabletFromDevices += 1;
+    } else if (kind === "watch" || device.deviceId === "customer-watch") {
+      watchFromDevices += 1;
+    }
+  }
+
+  const tabletLines = clampInt(
+    value.tabletLines,
+    0,
+    MAX_LINES,
+    value.tabletLines === undefined
+      ? tabletFromDevices
+      : INITIAL_STATE.tabletLines,
+  );
+  const watchLines = clampInt(
+    value.watchLines,
+    0,
+    MAX_LINES,
+    value.watchLines === undefined
+      ? watchFromDevices
+      : INITIAL_STATE.watchLines,
+  );
+
   return {
     channel: oneOf(value.channel, CHANNELS, INITIAL_STATE.channel),
     txnType: oneOf(value.txnType, TXN_TYPES, INITIAL_STATE.txnType),
     lines,
+    tabletLines,
+    watchLines,
     portIn: value.portIn === true,
     currentCarrier: str(value.currentCarrier, 60) ?? "",
     currentBill:

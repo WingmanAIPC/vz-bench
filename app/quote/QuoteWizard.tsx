@@ -7,7 +7,7 @@ import { useQuoteDraft } from "@/lib/quote/draftStore";
 import { computeQuote, money } from "@/lib/quote/math";
 import { useSettings } from "@/lib/settings";
 import { appliedFirmTotal } from "@/lib/quote/promoApply";
-import { STEPS, deviceRole, toQuoteContext, type QuoteState, type StepId } from "@/lib/quote/state";
+import { STEPS, connectedKindOf, deviceRole, isPlaceholderDevice, toQuoteContext, type QuoteState, type StepId } from "@/lib/quote/state";
 import AddonsStep from "./steps/AddonsStep";
 import DevicesStep from "./steps/DevicesStep";
 import PlanStep from "./steps/PlanStep";
@@ -38,6 +38,30 @@ function nextBlockedReason(
       (!line.deviceId || line.deviceId === "customer-phone")
     ) {
       return "Pick the new phone for each upgrade line.";
+    }
+  }
+
+  const tablets = state.devices.filter(
+    (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "tablet",
+  );
+  if (tablets.length < state.tabletLines) {
+    return "Finish each tablet line before continuing.";
+  }
+  for (const tablet of tablets) {
+    if (!tablet.deviceId || tablet.deviceId === "customer-tablet") {
+      return "Pick a tablet model for each tablet line.";
+    }
+  }
+
+  const watches = state.devices.filter(
+    (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "watch",
+  );
+  if (watches.length < state.watchLines) {
+    return "Finish each watch line before continuing.";
+  }
+  for (const watch of watches) {
+    if (!watch.deviceId || watch.deviceId === "customer-watch") {
+      return "Pick a watch model for each watch line.";
     }
   }
 
@@ -166,9 +190,16 @@ export default function QuoteWizard() {
           )}
           <div className="mb-2.5 flex items-baseline justify-between gap-3 text-sm">
             <span className="text-muted">
-              {state.lines} phone line{state.lines > 1 ? "s" : ""} ·{" "}
-              {state.devices.length} device
-              {state.devices.length === 1 ? "" : "s"}
+              {state.lines} phone
+              {state.tabletLines > 0
+                ? ` · ${state.tabletLines} tablet`
+                : ""}
+              {state.watchLines > 0 ? ` · ${state.watchLines} watch` : ""}
+              {" · "}
+              {state.devices.filter((d) => !isPlaceholderDevice(d.deviceId)).length} device
+              {state.devices.filter((d) => !isPlaceholderDevice(d.deviceId)).length === 1
+                ? ""
+                : "s"}
             </span>
             <span className="font-semibold tabular-nums">
               {money(math.monthlyTotal)}

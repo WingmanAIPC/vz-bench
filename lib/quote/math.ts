@@ -26,7 +26,6 @@ import {
   compareProtection,
   protectionFor as deviceProtection,
 } from "@/config/protection";
-import { getDevice } from "@/data/devices";
 import type { EngineResult, PlanTier } from "@/lib/engine/types";
 import {
   deviceFinancingMonths,
@@ -434,18 +433,11 @@ function deviceMode(device: QuoteDeviceState): QuoteDeviceState["deviceMode"] {
 }
 
 function connectedPricingFor(state: QuoteState) {
-  let watchCount = 0;
-  let tabletCount = 0;
-  for (const entry of state.devices) {
-    const kind = getDevice(entry.deviceId)?.kind;
-    if (kind === "watch") watchCount += 1;
-    if (kind === "tablet") tabletCount += 1;
-  }
   return priceConnectedDevices({
     phonePlan: state.planTier,
     tabletPlan: state.tabletPlanTier,
-    watchCount,
-    tabletCount,
+    watchCount: state.watchLines,
+    tabletCount: state.tabletLines,
   });
 }
 

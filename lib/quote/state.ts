@@ -31,6 +31,11 @@ export interface QuoteDeviceState {
   role?: DeviceRole;
   /** 0-based smartphone line index when role is line. */
   lineIndex?: number;
+  /**
+   * 0-based index within tablet or watch slots managed from Who
+   * (`tabletLines` / `watchLines`).
+   */
+  connectedIndex?: number;
   /** What they walked in with — trade catalogue id when known. */
   currentDeviceId?: string;
   /** Free-text current phone when not in any catalogue. */
@@ -58,7 +63,12 @@ export interface QuoteDeviceState {
 export interface QuoteState {
   channel: Channel;
   txnType: TxnType;
+  /** Smartphone lines only. */
   lines: number;
+  /** Tablet service lines — set on Who, sized on Devices. */
+  tabletLines: number;
+  /** Watch Number Share lines — set on Who, sized on Devices. */
+  watchLines: number;
   portIn: boolean;
   currentCarrier: string;
   currentBill?: number;
@@ -75,7 +85,7 @@ export interface QuoteState {
    */
   planTier: PlanTier;
   /**
-   * Tablet service tier for every tablet in the basket. Watches always use
+   * Tablet service tier for every tablet line. Watches always use
    * Number Share — there is no picker for them.
    */
   tabletPlanTier: TabletPlanTier;
@@ -106,11 +116,15 @@ export interface QuoteState {
 }
 
 export const CUSTOMER_PHONE_ID = "customer-phone";
+export const CUSTOMER_TABLET_ID = "customer-tablet";
+export const CUSTOMER_WATCH_ID = "customer-watch";
 
 export const INITIAL_STATE: QuoteState = {
   channel: "omni",
   txnType: "new-account",
   lines: 1,
+  tabletLines: 0,
+  watchLines: 0,
   portIn: true,
   currentCarrier: "",
   planFamily: "myplan",
@@ -141,6 +155,25 @@ export type QuoteAction =
   | { type: "toggleAppliedPromo"; deviceKey: string; promoId: string }
   | { type: "applyNearMiss"; miss: NearMiss }
   | { type: "reset" };
+
+export function isPlaceholderDevice(deviceId: string): boolean {
+  return (
+    deviceId === CUSTOMER_PHONE_ID ||
+    deviceId === CUSTOMER_TABLET_ID ||
+    deviceId === CUSTOMER_WATCH_ID
+  );
+}
+
+export function connectedKindOf(
+  device: QuoteDeviceState,
+): "tablet" | "watch" | "other" {
+  if (device.deviceId === CUSTOMER_TABLET_ID) return "tablet";
+  if (device.deviceId === CUSTOMER_WATCH_ID) return "watch";
+  const kind = getDevice(device.deviceId)?.kind;
+  if (kind === "tablet") return "tablet";
+  if (kind === "watch") return "watch";
+  return "other";
+}
 
 export function deviceRole(device: QuoteDeviceState): DeviceRole {
   if (device.role) return device.role;
@@ -216,30 +249,40 @@ export function normalizePlanFields(
   return { planFamily: "myplan", linePlans, planTier, lines };
 }
 
-/** Keep smartphone line cards in sync with Who-step line count. */
+/** Keep smartphone + tablet + watch slots in sync with Who-step counts. */
 export function syncPhoneLineDevices(state: QuoteState): QuoteDeviceState[] {
-  const connected = state.devices.filter((d) => deviceRole(d) === "connected");
-  const lines = state.devices
+  const phones = state.devices
     .filter((d) => deviceRole(d) === "line")
     .sort((a, b) => (a.lineIndex ?? 0) - (b.lineIndex ?? 0));
 
-  const next: QuoteDeviceState[] = [];
+  const connected = state.devices.filter((d) => deviceRole(d) === "connected");
+  const tablets = connected
+    .filter((d) => connectedKindOf(d) === "tablet")
+    .sort((a, b) => (a.connectedIndex ?? 0) - (b.connectedIndex ?? 0));
+  const watches = connected
+    .filter((d) => connectedKindOf(d) === "watch")
+    .sort((a, b) => (a.connectedIndex ?? 0) - (b.connectedIndex ?? 0));
+  const otherConnected = connected.filter(
+    (d) => connectedKindOf(d) === "other",
+  );
+
+  const nextPhones: QuoteDeviceState[] = [];
   for (let i = 0; i < state.lines; i += 1) {
-    const existing = lines[i];
+    const existing = phones[i];
     const planTier: PlanTier =
       state.planFamily === "simplicity"
         ? "simplicity"
         : (state.linePlans[i] ?? "welcome");
 
     if (existing) {
-      next.push({
+      nextPhones.push({
         ...existing,
         role: "line",
         lineIndex: i,
         planTier,
       });
     } else {
-      next.push({
+      nextPhones.push({
         key: `line-${i}-${Date.now().toString(36)}-${i}`,
         deviceId: CUSTOMER_PHONE_ID,
         deviceMode: "keep-current",
@@ -251,7 +294,79 @@ export function syncPhoneLineDevices(state: QuoteState): QuoteDeviceState[] {
     }
   }
 
-  return [...next, ...connected];
+  const nextTablets = syncConnectedSlots(
+    tablets,
+    state.tabletLines,
+    CUSTOMER_TABLET_ID,
+  );
+  const nextWatches = syncConnectedSlots(
+    watches,
+    state.watchLines,
+    CUSTOMER_WATCH_ID,
+  );
+
+  return [...nextPhones, ...nextTablets, ...nextWatches, ...otherConnected];
+}
+
+function syncConnectedSlots(
+  existing: QuoteDeviceState[],
+  count: number,
+  placeholderId: string,
+): QuoteDeviceState[] {
+  const next: QuoteDeviceState[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const prior = existing[i];
+    if (prior) {
+      next.push({
+        ...prior,
+        role: "connected",
+        connectedIndex: i,
+        lineIndex: undefined,
+      });
+    } else {
+      next.push({
+        key: `${placeholderId}-${i}-${Date.now().toString(36)}-${i}`,
+        deviceId: placeholderId,
+        deviceMode: "finance",
+        role: "connected",
+        connectedIndex: i,
+        protect: true,
+      });
+    }
+  }
+  return next;
+}
+
+/**
+ * Legacy drafts stored tablets/watches only in the basket. Prefer explicit
+ * Who counts when present; otherwise infer from connected devices.
+ */
+export function normalizeConnectedLineCounts(
+  state: QuoteState,
+  patch: Partial<QuoteState>,
+): Pick<QuoteState, "tabletLines" | "watchLines"> {
+  let tabletLines = patch.tabletLines ?? state.tabletLines;
+  let watchLines = patch.watchLines ?? state.watchLines;
+
+  if (
+    patch.tabletLines === undefined &&
+    patch.watchLines === undefined &&
+    patch.devices
+  ) {
+    let tabs = 0;
+    let watches = 0;
+    for (const device of patch.devices) {
+      const kind = connectedKindOf(device);
+      if (kind === "tablet") tabs += 1;
+      if (kind === "watch") watches += 1;
+    }
+    tabletLines = Math.max(tabletLines, tabs);
+    watchLines = Math.max(watchLines, watches);
+  }
+
+  tabletLines = Math.min(10, Math.max(0, Math.round(tabletLines)));
+  watchLines = Math.min(10, Math.max(0, Math.round(watchLines)));
+  return { tabletLines, watchLines };
 }
 
 function syncDevicePlansFromLinePlans(
@@ -273,10 +388,19 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
   switch (action.type) {
     case "set": {
       const planFields = normalizePlanFields(state, action.patch);
-      let next: QuoteState = { ...state, ...action.patch, ...planFields };
+      const connectedCounts = normalizeConnectedLineCounts(state, action.patch);
+      let next: QuoteState = {
+        ...state,
+        ...action.patch,
+        ...planFields,
+        ...connectedCounts,
+      };
 
       const linesChanged =
-        action.patch.lines !== undefined && action.patch.lines !== state.lines;
+        (action.patch.lines !== undefined &&
+          action.patch.lines !== state.lines) ||
+        connectedCounts.tabletLines !== state.tabletLines ||
+        connectedCounts.watchLines !== state.watchLines;
       const planMixChanged =
         action.patch.linePlans !== undefined ||
         action.patch.planFamily !== undefined ||
@@ -304,8 +428,19 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
         action.deviceId === CUSTOMER_PHONE_ID
           ? "line"
           : "connected");
-      return {
+      const kind = getDevice(action.deviceId)?.kind;
+      let tabletLines = state.tabletLines;
+      let watchLines = state.watchLines;
+      if (role === "connected" && kind === "tablet") {
+        tabletLines += 1;
+      } else if (role === "connected" && kind === "watch") {
+        watchLines += 1;
+      }
+
+      const next: QuoteState = {
         ...state,
+        tabletLines,
+        watchLines,
         devices: [
           ...state.devices,
           {
@@ -328,13 +463,39 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
           },
         ],
       };
+
+      // Re-index tablet/watch slots when counts bump from a free-form add.
+      if (tabletLines !== state.tabletLines || watchLines !== state.watchLines) {
+        return { ...next, devices: syncPhoneLineDevices(next) };
+      }
+      return next;
     }
 
-    case "removeDevice":
-      return {
+    case "removeDevice": {
+      const removed = state.devices.find((d) => d.key === action.key);
+      if (!removed) return state;
+
+      const remaining = state.devices.filter((d) => d.key !== action.key);
+      let tabletLines = state.tabletLines;
+      let watchLines = state.watchLines;
+      const kind = connectedKindOf(removed);
+      if (deviceRole(removed) === "connected" && kind === "tablet") {
+        tabletLines = Math.max(0, tabletLines - 1);
+      } else if (deviceRole(removed) === "connected" && kind === "watch") {
+        watchLines = Math.max(0, watchLines - 1);
+      }
+
+      const next: QuoteState = {
         ...state,
-        devices: state.devices.filter((d) => d.key !== action.key),
+        tabletLines,
+        watchLines,
+        devices: remaining,
       };
+      if (tabletLines !== state.tabletLines || watchLines !== state.watchLines) {
+        return { ...next, devices: syncPhoneLineDevices(next) };
+      }
+      return next;
+    }
 
     case "patchDevice": {
       const devices = state.devices.map((d) =>

@@ -415,6 +415,20 @@ export const DEVICES: Device[] = [
     kind: "phone",
     tags: [],
   },
+  {
+    id: "customer-tablet",
+    name: "Tablet (not chosen)",
+    brand: "other",
+    kind: "tablet",
+    tags: [],
+  },
+  {
+    id: "customer-watch",
+    name: "Watch (not chosen)",
+    brand: "other",
+    kind: "watch",
+    tags: [],
+  },
 
   // iPads — the BMSM / trade eligible list
   {

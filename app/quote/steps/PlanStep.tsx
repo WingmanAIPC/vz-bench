@@ -19,7 +19,6 @@ import {
   simplicityPerLine,
   simplicityQualifiesForReducedRate,
 } from "@/config/pricing";
-import { getDevice } from "@/data/devices";
 import { runEngine } from "@/lib/engine";
 import { money } from "@/lib/quote/math";
 import { toQuoteContext } from "@/lib/quote/state";
@@ -72,12 +71,8 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
   );
   const existingAccount =
     state.txnType === "aal" || state.txnType === "upgrade";
-  const tabletCount = state.devices.filter(
-    (d) => getDevice(d.deviceId)?.kind === "tablet",
-  ).length;
-  const watchCount = state.devices.filter(
-    (d) => getDevice(d.deviceId)?.kind === "watch",
-  ).length;
+  const tabletCount = state.tabletLines;
+  const watchCount = state.watchLines;
 
   const simplicityPer = simplicityPerLine(
     state.simplicityDiscounts,
@@ -281,7 +276,7 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
         <div className="mt-2 grid gap-3">
           <StepHeading
             title="Tablet plan"
-            hint={`One tier for all ${tabletCount} tablet${tabletCount > 1 ? "s" : ""} in the basket. 50% seats (if any) apply after watches.`}
+            hint={`One tier for all ${tabletCount} tablet line${tabletCount > 1 ? "s" : ""}. 50% seats (if any) apply after watches.`}
           />
           {TABLET_TIERS.map((tier) => (
             <Choice
@@ -302,10 +297,11 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
         </div>
       )}
 
-      {watchCount > 0 && tabletCount === 0 && (
+      {watchCount > 0 && (
         <Callout title="Watch service">
-          Watches use Number Share at $15/mo each. 50% seats from the phone plan
-          apply automatically — no picker needed.
+          {watchCount} watch line{watchCount > 1 ? "s" : ""} — Number Share at
+          $15/mo each. 50% seats from the phone plan apply automatically — no
+          picker needed.
         </Callout>
       )}
     </div>
