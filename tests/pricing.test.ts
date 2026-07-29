@@ -9,6 +9,8 @@ import {
   growthDiscount,
   incrementalMixedLineCost,
   mixedPlanPrice,
+  myPlanAccountDiscountAmount,
+  myPlanAccountDiscountAvailable,
   planPrice,
   priceConnectedDevices,
   simplicityDeviceTier,
@@ -166,6 +168,64 @@ describe("mixed myPlan pricing", () => {
     expect(
       incrementalMixedLineCost(["welcome", "welcome", "plus"], "welcome"),
     ).toBe(20);
+  });
+});
+
+describe("myPlan Those Who Serve / Student account discounts", () => {
+  it("matches the worksheet table for Those Who Serve", () => {
+    expect(myPlanAccountDiscountAmount("those-who-serve", 1)).toBe(10);
+    expect(myPlanAccountDiscountAmount("those-who-serve", 2)).toBe(25);
+    expect(myPlanAccountDiscountAmount("those-who-serve", 3)).toBe(25);
+    expect(myPlanAccountDiscountAmount("those-who-serve", 4)).toBe(20);
+    expect(myPlanAccountDiscountAmount("those-who-serve", 5)).toBe(20);
+  });
+
+  it("matches the worksheet table for Student (1–2 only)", () => {
+    expect(myPlanAccountDiscountAmount("student", 1)).toBe(10);
+    expect(myPlanAccountDiscountAmount("student", 2)).toBe(25);
+    expect(myPlanAccountDiscountAmount("student", 3)).toBe(0);
+    expect(myPlanAccountDiscountAmount("student", 4)).toBe(0);
+    expect(myPlanAccountDiscountAvailable("student", 2)).toBe(true);
+    expect(myPlanAccountDiscountAvailable("student", 3)).toBe(false);
+  });
+
+  it("applies Those Who Serve off the Verizon bill on myPlan", () => {
+    const math = computeQuote(
+      {
+        ...INITIAL_STATE,
+        lines: 4,
+        linePlans: ["ultimate", "ultimate", "ultimate", "ultimate"],
+        planTier: "ultimate",
+        myPlanDiscount: "those-who-serve",
+      },
+      {
+        byDevice: [],
+        eligible: [],
+        blocked: [],
+        nearMisses: [],
+        pending: [],
+        total: 0,
+        upTo: 0,
+      },
+    );
+    // 4×$65 = $260 plan, −$20 Those Who Serve
+    expect(math.planTotal).toBe(260);
+    expect(math.myPlanDiscountMonthly).toBe(20);
+    expect(math.verizonMonthlyTotal).toBe(240);
+  });
+
+  it("clears Student when the account grows past 2 lines", () => {
+    const withStudent = quoteReducer(INITIAL_STATE, {
+      type: "set",
+      patch: { myPlanDiscount: "student", lines: 2 },
+    });
+    expect(withStudent.myPlanDiscount).toBe("student");
+
+    const grown = quoteReducer(withStudent, {
+      type: "set",
+      patch: { lines: 3 },
+    });
+    expect(grown.myPlanDiscount).toBe("none");
   });
 });
 

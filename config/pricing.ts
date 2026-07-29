@@ -270,6 +270,72 @@ export function simplicityPerLine(
   return round(base * (1 - percent / 100));
 }
 
+// ── myPlan Those Who Serve / Student (account-level monthly credit) ──────────
+
+/**
+ * Worksheet account discounts for myPlan only — flat dollars off the wireless
+ * bill by smartphone line count. Not the same as Simplicity's 10% Those Who Serve.
+ *
+ * Military / first responders / nurses / teachers:
+ *   1 → $10, 2 → $25, 3 → $25, 4+ → $20
+ * Student:
+ *   1 → $10, 2 → $25, 3+ unavailable
+ */
+export type MyPlanAccountDiscount = "none" | "those-who-serve" | "student";
+
+export interface MyPlanAccountDiscountOption {
+  id: Exclude<MyPlanAccountDiscount, "none">;
+  name: string;
+  detail: string;
+}
+
+export const MYPLAN_ACCOUNT_DISCOUNTS: MyPlanAccountDiscountOption[] = [
+  {
+    id: "those-who-serve",
+    name: "Military, first responders, nurses & teachers",
+    detail: "Those Who Serve account discount on myPlan.",
+  },
+  {
+    id: "student",
+    name: "Student discount",
+    detail: "Available on 1–2 smartphone lines only.",
+  },
+];
+
+const THOSE_WHO_SERVE_BY_LINES: Record<number, number> = {
+  1: 10,
+  2: 25,
+  3: 25,
+};
+const THOSE_WHO_SERVE_4_PLUS = 20;
+
+const STUDENT_BY_LINES: Record<number, number> = {
+  1: 10,
+  2: 25,
+};
+
+/** Monthly account credit for a myPlan Those Who Serve / Student selection. */
+export function myPlanAccountDiscountAmount(
+  discount: MyPlanAccountDiscount,
+  lines: number,
+): number {
+  if (discount === "none" || lines < 1) return 0;
+  if (discount === "those-who-serve") {
+    return lines >= 4
+      ? THOSE_WHO_SERVE_4_PLUS
+      : (THOSE_WHO_SERVE_BY_LINES[lines] ?? 0);
+  }
+  // Student — worksheet blanks out 3+ lines.
+  return STUDENT_BY_LINES[lines] ?? 0;
+}
+
+export function myPlanAccountDiscountAvailable(
+  discount: Exclude<MyPlanAccountDiscount, "none">,
+  lines: number,
+): boolean {
+  return myPlanAccountDiscountAmount(discount, lines) > 0;
+}
+
 /**
  * On Simplicity the handset is not a separate device payment. One monthly
  * figure covers the program cost, the 36-month DPP charge and the DPP credit,

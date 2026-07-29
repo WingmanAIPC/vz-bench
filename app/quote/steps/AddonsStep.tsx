@@ -5,10 +5,14 @@ import {
   HOME_INTERNET,
   HOME_INTERNET_NOTE,
   MOBILE_HOME_DISCOUNT,
+  MYPLAN_ACCOUNT_DISCOUNTS,
   PERKS,
   SIMPLICITY_DISCOUNTS,
   VERIZON_ONE_ID,
+  myPlanAccountDiscountAmount,
+  myPlanAccountDiscountAvailable,
   simplicityQualifiesForReducedRate,
+  type MyPlanAccountDiscount,
 } from "@/config/pricing";
 import {
   APPLECARE_SERVICE_FEES,
@@ -24,16 +28,108 @@ import type { StepProps } from "@/lib/quote/stepProps";
 type SectionProps = Pick<StepProps, "state" | "dispatch" | "math">;
 
 export default function AddonsStep({ state, dispatch, math }: StepProps) {
+  const isSimplicity =
+    state.planFamily === "simplicity" || state.planTier === "simplicity";
+
   return (
     <div className="grid gap-6">
       <StepHeading title="Anything else?" />
 
-      {state.planTier === "simplicity" && <SimplicitySection {...{ state, dispatch, math }} />}
+      {isSimplicity ? (
+        <SimplicitySection {...{ state, dispatch, math }} />
+      ) : (
+        <MyPlanDiscountSection {...{ state, dispatch, math }} />
+      )}
 
       <Perks {...{ state, dispatch, math }} />
       <Protection {...{ state, dispatch, math }} />
       <HomeInternet {...{ state, dispatch, math }} />
     </div>
+  );
+}
+
+function MyPlanDiscountSection({ state, dispatch, math }: SectionProps) {
+  const selected = state.myPlanDiscount;
+
+  function setDiscount(next: MyPlanAccountDiscount) {
+    dispatch({
+      type: "set",
+      patch: { myPlanDiscount: selected === next ? "none" : next },
+    });
+  }
+
+  return (
+    <section>
+      <div className="mb-2 flex items-baseline justify-between">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-muted">
+          Those Who Serve / Student
+        </h3>
+        {math.myPlanDiscountMonthly > 0 && (
+          <span className="text-sm tabular-nums text-good">
+            −{money(math.myPlanDiscountMonthly)}/mo
+          </span>
+        )}
+      </div>
+      <p className="mb-3 text-sm leading-relaxed text-muted">
+        Account discount on myPlan by smartphone line count. Pick one — they do
+        not stack.
+      </p>
+      <div className="grid gap-2">
+        {MYPLAN_ACCOUNT_DISCOUNTS.map((option) => {
+          const amount = myPlanAccountDiscountAmount(option.id, state.lines);
+          const available = myPlanAccountDiscountAvailable(
+            option.id,
+            state.lines,
+          );
+          const isSelected = selected === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              disabled={!available && !isSelected}
+              onClick={() => setDiscount(option.id)}
+              aria-pressed={isSelected}
+              className={`rounded-xl border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                isSelected
+                  ? "border-accent bg-accent-soft/50"
+                  : "border-border bg-surface hover:bg-surface-2"
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-sm font-medium">{option.name}</span>
+                <span className="shrink-0 text-sm tabular-nums text-good">
+                  {available ? `−${money(amount)}/mo` : "N/A"}
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {available
+                  ? option.detail
+                  : option.id === "student"
+                    ? "Student discount is only on 1–2 lines on this worksheet."
+                    : option.detail}
+              </p>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() =>
+            dispatch({ type: "set", patch: { myPlanDiscount: "none" } })
+          }
+          aria-pressed={selected === "none"}
+          className={`rounded-xl border p-3.5 text-left transition-colors ${
+            selected === "none"
+              ? "border-accent bg-accent-soft/50"
+              : "border-border bg-surface hover:bg-surface-2"
+          }`}
+        >
+          <span className="text-sm font-medium">No account discount</span>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            Customer does not qualify for Those Who Serve or Student.
+          </p>
+        </button>
+      </div>
+    </section>
   );
 }
 

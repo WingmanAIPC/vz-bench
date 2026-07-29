@@ -11,11 +11,13 @@ import {
   VERIZON_ONE_ID,
   isPricedPlan,
   mixedPlanPrice,
+  myPlanAccountDiscountAmount,
   planPrice,
   priceConnectedDevices,
   simplicityBasePerLine,
   simplicityPerLine,
   syncLinePlans,
+  type MyPlanAccountDiscount,
   type MyPlanTier,
 } from "@/config/pricing";
 import {
@@ -81,6 +83,13 @@ export interface QuoteMath {
   /** Simplicity only: what the per-line discounts are worth. */
   simplicityPerLine: number;
   simplicityDiscountMonthly: number;
+
+  /**
+   * myPlan Those Who Serve / Student account credit (worksheet table).
+   * 0 on Simplicity or when none selected / unavailable at this line count.
+   */
+  myPlanDiscountMonthly: number;
+  myPlanDiscount: MyPlanAccountDiscount;
 
   /** Sum of device retail prices the rep has entered. */
   deviceRetailTotal: number;
@@ -292,6 +301,13 @@ export function computeQuote(
         )
       : 0;
 
+  const myPlanDiscount: MyPlanAccountDiscount = isSimplicity
+    ? "none"
+    : state.myPlanDiscount;
+  const myPlanDiscountMonthly = isSimplicity
+    ? 0
+    : myPlanAccountDiscountAmount(myPlanDiscount, state.lines);
+
   // Simplicity prices per line flat, and the discounts come off that rather
   // than off the myPlan table. Verizon One bundles the first line with home.
   let effectivePlanTotal =
@@ -308,7 +324,7 @@ export function computeQuote(
   }
 
   const verizonMonthlyTotal = round(
-    effectivePlanTotal +
+    Math.max(0, effectivePlanTotal - myPlanDiscountMonthly) +
       connected.monthly +
       perksTotal +
       verizonDeviceNetMonthly +
@@ -346,6 +362,13 @@ export function computeQuote(
     { label: "Device credits", monthly: round(creditMonthly) },
     { label: "Perk value over retail", monthly: round(perksSavings) },
     { label: "Simplicity discounts", monthly: simplicityDiscountMonthly },
+    {
+      label:
+        myPlanDiscount === "student"
+          ? "Student discount"
+          : "Those Who Serve (myPlan)",
+      monthly: myPlanDiscountMonthly,
+    },
     {
       label: "Connected device 50% off",
       monthly: connected.discount,
@@ -389,6 +412,8 @@ export function computeQuote(
     verizonOneMonthly: round(verizonOneMonthly),
     simplicityPerLine: perLineSimplicity,
     simplicityDiscountMonthly,
+    myPlanDiscountMonthly,
+    myPlanDiscount,
     deviceRetailTotal,
     devicesMissingRetail,
     deviceGrossMonthly: round(deviceGrossMonthly),

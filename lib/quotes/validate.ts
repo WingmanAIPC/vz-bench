@@ -23,6 +23,7 @@ const PLAN_TIERS = ["ultimate", "plus", "welcome", "simplicity"] as const;
 const PLAN_FAMILIES = ["myplan", "simplicity"] as const;
 const MYPLAN_TIERS = MYPLAN_TIER_ORDER;
 const TABLET_PLAN_TIERS = ["welcome", "unlimited", "plus"] as const;
+const MYPLAN_ACCOUNT_DISCOUNTS = ["none", "those-who-serve", "student"] as const;
 const PROTECTION_LEVELS = ["basic", "complete"] as const;
 const MEMBERSHIPS = ["none", "plus", "total"] as const;
 const DEVICE_MODES = ["keep-current", "finance", "outright"] as const;
@@ -240,6 +241,11 @@ export function parseQuoteState(value: unknown): QuoteState | null {
       INITIAL_STATE.protectionLevel,
     ),
     membership: oneOf(value.membership, MEMBERSHIPS, INITIAL_STATE.membership),
+    myPlanDiscount: oneOf(
+      value.myPlanDiscount,
+      MYPLAN_ACCOUNT_DISCOUNTS,
+      INITIAL_STATE.myPlanDiscount,
+    ),
     simplicityDiscounts: stringList(value.simplicityDiscounts),
     simplicityBillUploaded: value.simplicityBillUploaded === true,
     simplicityFinancingMonths: financingMonths(value.simplicityFinancingMonths),

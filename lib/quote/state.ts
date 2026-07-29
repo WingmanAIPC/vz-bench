@@ -1,8 +1,10 @@
 import {
   type MyPlanTier,
+  type MyPlanAccountDiscount,
   type SimplicityFinancingTerm,
   type TabletPlanTier,
   highestMyPlan,
+  myPlanAccountDiscountAvailable,
   syncLinePlans,
 } from "@/config/pricing";
 import type { ProtectionLevel } from "@/config/protection";
@@ -95,6 +97,11 @@ export interface QuoteState {
   protectionLevel: ProtectionLevel;
   /** Buying My Best Buy Total instead of per-device plans. */
   membership: "none" | "plus" | "total";
+  /**
+   * myPlan account discount (Those Who Serve or Student). Mutually exclusive;
+   * ignored on Simplicity — use simplicityDiscounts there.
+   */
+  myPlanDiscount: MyPlanAccountDiscount;
   /** Simplicity-only discounts, by id. */
   simplicityDiscounts: string[];
   /** Rep confirmed the customer uploaded their previous carrier bill. */
@@ -135,6 +142,7 @@ export const INITIAL_STATE: QuoteState = {
   perks: [],
   protectionLevel: "complete",
   membership: "none",
+  myPlanDiscount: "none",
   simplicityDiscounts: [],
   simplicityBillUploaded: false,
   simplicityFinancingMonths: 36,
@@ -198,11 +206,15 @@ export function deviceFinancingMonths(
 export function normalizePlanFields(
   state: QuoteState,
   patch: Partial<QuoteState> = {},
-): Pick<QuoteState, "planFamily" | "linePlans" | "planTier" | "lines"> {
+): Pick<
+  QuoteState,
+  "planFamily" | "linePlans" | "planTier" | "lines" | "myPlanDiscount"
+> {
   const lines = patch.lines ?? state.lines;
   let planFamily = patch.planFamily ?? state.planFamily;
   let linePlans = patch.linePlans ?? state.linePlans;
   let planTier = patch.planTier ?? state.planTier;
+  let myPlanDiscount = patch.myPlanDiscount ?? state.myPlanDiscount;
 
   // Legacy drafts / callers that only set planTier.
   if (patch.planTier !== undefined && patch.planFamily === undefined) {
@@ -212,9 +224,10 @@ export function normalizePlanFields(
     patch.planFamily === undefined &&
     patch.linePlans === undefined &&
     patch.planTier === undefined &&
-    patch.lines === undefined
+    patch.lines === undefined &&
+    patch.myPlanDiscount === undefined
   ) {
-    return { planFamily, linePlans, planTier, lines };
+    return { planFamily, linePlans, planTier, lines, myPlanDiscount };
   }
 
   // Explicit Simplicity family (or legacy planTier-only switch) wins.
@@ -226,6 +239,7 @@ export function normalizePlanFields(
       linePlans: [],
       planTier: "simplicity",
       lines,
+      myPlanDiscount: "none",
     };
   }
 
@@ -246,7 +260,14 @@ export function normalizePlanFields(
   linePlans = syncLinePlans(lines, linePlans, fill);
   planTier = highestMyPlan(linePlans);
 
-  return { planFamily: "myplan", linePlans, planTier, lines };
+  if (
+    myPlanDiscount !== "none" &&
+    !myPlanAccountDiscountAvailable(myPlanDiscount, lines)
+  ) {
+    myPlanDiscount = "none";
+  }
+
+  return { planFamily: "myplan", linePlans, planTier, lines, myPlanDiscount };
 }
 
 /** Keep smartphone + tablet + watch slots in sync with Who-step counts. */

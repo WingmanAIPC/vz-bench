@@ -132,6 +132,20 @@ export default function ResultStep({
           </Row>
         )}
 
+        {math.myPlanDiscountMonthly > 0 && (
+          <Row
+            label={
+              math.myPlanDiscount === "student"
+                ? "Student discount"
+                : "Those Who Serve"
+            }
+            value={`−${money(math.myPlanDiscountMonthly)}`}
+          >
+            myPlan account credit at {state.lines} line
+            {state.lines > 1 ? "s" : ""}
+          </Row>
+        )}
+
         {state.perks.length > 0 && (
           <Row label="Perks" value={money(math.perksTotal)}>
             {PERKS.filter((p) => state.perks.includes(p.id))
@@ -511,6 +525,16 @@ function buildTape(
           ? ` (was ${money(math.connectedGrossMonthly)})`
           : ""
       } — ${connectedDetail}`,
+    );
+  }
+
+  if (math.myPlanDiscountMonthly > 0) {
+    lines.push(
+      `  ${
+        math.myPlanDiscount === "student"
+          ? "Student discount"
+          : "Those Who Serve"
+      }: −${money(math.myPlanDiscountMonthly)}/mo`,
     );
   }
 
