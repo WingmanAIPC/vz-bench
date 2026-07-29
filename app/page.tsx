@@ -40,9 +40,6 @@ export default async function HomePage() {
           <h2 className="mt-1 text-xl font-semibold tracking-tight">
             Quote what they actually qualify for
           </h2>
-          <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted">
-            Six questions. Eligible promos only. Built for a phone in your pocket.
-          </p>
         </div>
       </section>
 
@@ -50,7 +47,6 @@ export default async function HomePage() {
         <NavCard
           href="/quote"
           title="Start a quote"
-          detail="Six questions. Only the promos that actually apply."
           icon={<IconQuote />}
           primary
         />

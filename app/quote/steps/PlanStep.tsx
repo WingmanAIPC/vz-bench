@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Callout, Choice, StepHeading, Stepper, Toggle } from "@/components/ui";
 import {
   MAX_PRICED_LINES,
@@ -21,7 +21,13 @@ import {
 } from "@/config/pricing";
 import { runEngine } from "@/lib/engine";
 import { money } from "@/lib/quote/math";
-import { toQuoteContext } from "@/lib/quote/state";
+import {
+  connectedKindOf,
+  deviceRole,
+  type DeviceIntent,
+  type QuoteDeviceState,
+  toQuoteContext,
+} from "@/lib/quote/state";
 import type { StepProps } from "@/lib/quote/stepProps";
 
 const TABLET_TIERS: TabletPlanTier[] = ["welcome", "unlimited", "plus"];
@@ -30,9 +36,27 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
   const isSimplicity = state.planFamily === "simplicity";
   const linePlans = state.linePlans;
   const counts = countsFromLinePlans(
-    linePlans.length ? linePlans : Array.from({ length: state.lines }, () => "ultimate" as const),
+    linePlans.length
+      ? linePlans
+      : Array.from({ length: state.lines }, () => "ultimate" as const),
   );
   const mixed = !isSimplicity ? mixedPlanPrice(linePlans) : null;
+
+  useEffect(() => {
+    dispatch({ type: "ensurePhoneLines" });
+  }, [dispatch, state.tabletLines, state.watchLines]);
+
+  const tabletSlots = state.devices
+    .filter(
+      (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "tablet",
+    )
+    .sort((a, b) => (a.connectedIndex ?? 0) - (b.connectedIndex ?? 0));
+
+  const watchSlots = state.devices
+    .filter(
+      (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "watch",
+    )
+    .sort((a, b) => (a.connectedIndex ?? 0) - (b.connectedIndex ?? 0));
 
   const creditByTier = useMemo(() => {
     const out = {} as Record<MyPlanTier, number>;
@@ -102,6 +126,34 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
     });
   }
 
+  function setConnectedIntent(slot: QuoteDeviceState, intent: DeviceIntent) {
+    if (intent === "byod") {
+      dispatch({
+        type: "patchDevice",
+        key: slot.key,
+        patch: {
+          deviceMode: "keep-current",
+          intent: "byod",
+          financingMonths: undefined,
+          tradeDeviceId: undefined,
+          tradeTier: undefined,
+          retail: undefined,
+          protect: false,
+        },
+      });
+      return;
+    }
+    dispatch({
+      type: "patchDevice",
+      key: slot.key,
+      patch: {
+        deviceMode: "finance",
+        intent: "upgrade",
+        protect: true,
+      },
+    });
+  }
+
   return (
     <div className="grid gap-3">
       <StepHeading
@@ -165,7 +217,10 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
                         </span>
                       )}
                       {behind > 0 && credit > 0 && (
-                        <span className="text-warn"> · {money(behind)} less</span>
+                        <span className="text-warn">
+                          {" "}
+                          · {money(behind)} less
+                        </span>
                       )}
                     </p>
                   </div>
@@ -294,16 +349,102 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
               }
             />
           ))}
+          <ConnectedBringOwnSection
+            title="Tablet lines"
+            noun="tablet"
+            slots={tabletSlots}
+            onIntent={setConnectedIntent}
+          />
         </div>
       )}
 
       {watchCount > 0 && (
-        <Callout title="Watch service">
-          {watchCount} watch line{watchCount > 1 ? "s" : ""} — Number Share at
-          $15/mo each. 50% seats from the phone plan apply automatically — no
-          picker needed.
+        <div className="mt-2 grid gap-3">
+          <Callout title="Watch service">
+            {watchCount} watch line{watchCount > 1 ? "s" : ""} — Number Share at
+            $15/mo each. 50% seats from the phone plan apply automatically — no
+            picker needed.
+          </Callout>
+          <ConnectedBringOwnSection
+            title="Watch lines"
+            noun="watch"
+            slots={watchSlots}
+            onIntent={setConnectedIntent}
+          />
+        </div>
+      )}
+
+      {tabletCount === 0 && watchCount === 0 && (
+        <Callout title="Connected devices">
+          Set tablet or watch lines on Who, then pick the tablet plan here. Mark
+          BYOD when they are bringing a cellular tablet or watch they already
+          own.
         </Callout>
       )}
+    </div>
+  );
+}
+
+function ConnectedBringOwnSection({
+  title,
+  noun,
+  slots,
+  onIntent,
+}: {
+  title: string;
+  noun: string;
+  slots: QuoteDeviceState[];
+  onIntent: (slot: QuoteDeviceState, intent: DeviceIntent) => void;
+}) {
+  return (
+    <div className="grid gap-3">
+      <p className="text-xs font-medium uppercase tracking-wider text-muted">
+        {title}
+      </p>
+      <p className="text-sm leading-relaxed text-muted">
+        Buying new, or bringing a cellular {noun} they already own? Service
+        still bills either way — BYOD just skips a device payment.
+      </p>
+      {slots.map((slot, index) => (
+        <div
+          key={slot.key}
+          className="rounded-2xl border border-border bg-surface p-4"
+        >
+          <p className="mb-2 text-sm font-semibold">
+            {noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1}
+          </p>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+            <button
+              type="button"
+              onClick={() => onIntent(slot, "byod")}
+              className={`rounded-lg px-3 py-2.5 text-left transition-colors ${
+                slot.intent === "byod"
+                  ? "bg-background text-foreground"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              <span className="block text-sm font-medium">BYOD</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Bring their own
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onIntent(slot, "upgrade")}
+              className={`rounded-lg px-3 py-2.5 text-left transition-colors ${
+                slot.intent === "upgrade"
+                  ? "bg-background text-foreground"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              <span className="block text-sm font-medium">Buying</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                New at Best Buy
+              </span>
+            </button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

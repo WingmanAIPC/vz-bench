@@ -109,7 +109,7 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
     <div className="grid gap-3">
       <StepHeading
         title="What devices do they have?"
-        hint="Phones first — then a slot for each tablet and watch line from Who. Pick the model and how they pay."
+        hint="Phones first — then each tablet and watch line from Who. BYOD skips hardware payment; Buying needs a model."
       />
 
       {phoneLines.map((entry, index) => (
@@ -127,7 +127,7 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
       {tablets.length > 0 && (
         <StepHeading
           title="Tablet lines"
-          hint={`${tablets.length} tablet line${tablets.length > 1 ? "s" : ""} from Who — pick a model for each.`}
+          hint={`${tablets.length} tablet line${tablets.length > 1 ? "s" : ""} — BYOD skips hardware; Buying needs a model.`}
         />
       )}
       {tablets.map((entry, index) => (
@@ -146,7 +146,7 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
       {watches.length > 0 && (
         <StepHeading
           title="Watch lines"
-          hint={`${watches.length} watch line${watches.length > 1 ? "s" : ""} from Who — pick a model for each.`}
+          hint={`${watches.length} watch line${watches.length > 1 ? "s" : ""} — BYOD skips hardware; Buying needs a model.`}
         />
       )}
       {watches.map((entry, index) => (
@@ -268,8 +268,8 @@ export default function DevicesStep({ state, dispatch, engine }: StepProps) {
 
       {(state.tabletLines > 0 || state.watchLines > 0) && (
         <Callout title="Connected-device service">
-          Tablet tier and watch Number Share were set on Plan. Change line
-          counts on Who if you need more or fewer slots.
+          Tablet tier, watch Number Share, and BYOD vs Buying were set on Plan.
+          Change line counts on Who if you need more or fewer slots.
         </Callout>
       )}
 
@@ -303,12 +303,15 @@ function ConnectedLineCard({
 }) {
   const placeholderId =
     kind === "tablet" ? CUSTOMER_TABLET_ID : CUSTOMER_WATCH_ID;
+  const noun = kind === "tablet" ? "tablet" : "watch";
   const device = getDevice(entry.deviceId);
   const chosen =
-    device &&
+    Boolean(device) &&
     entry.deviceId !== placeholderId &&
     !isPlaceholderDevice(entry.deviceId);
-  const [picking, setPicking] = useState(!chosen);
+  const isByod = entry.intent === "byod";
+  const isBuying = entry.intent === "upgrade";
+  const [picking, setPicking] = useState(isBuying && !chosen);
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState<Brand | "all">("all");
 
@@ -327,7 +330,57 @@ function ConnectedLineCard({
     return list.slice(0, 40);
   }, [kind, query, brand]);
 
-  function pick(id: string) {
+  function setIntent(intent: DeviceIntent) {
+    if (intent === "byod") {
+      dispatch({
+        type: "patchDevice",
+        key: entry.key,
+        patch: {
+          deviceId: isPlaceholderDevice(entry.deviceId)
+            ? placeholderId
+            : entry.deviceId,
+          deviceMode: "keep-current",
+          intent: "byod",
+          financingMonths: undefined,
+          tradeDeviceId: undefined,
+          tradeTier: undefined,
+          retail: undefined,
+          protect: false,
+        },
+      });
+      setPicking(false);
+      return;
+    }
+    dispatch({
+      type: "patchDevice",
+      key: entry.key,
+      patch: {
+        deviceMode: "finance",
+        intent: "upgrade",
+        protect: true,
+      },
+    });
+    if (!chosen) setPicking(true);
+  }
+
+  function pickByodModel(id: string) {
+    dispatch({
+      type: "patchDevice",
+      key: entry.key,
+      patch: {
+        deviceId: id,
+        deviceMode: "keep-current",
+        intent: "byod",
+        financingMonths: undefined,
+        retail: undefined,
+        protect: false,
+      },
+    });
+    setPicking(false);
+    setQuery("");
+  }
+
+  function pickBuyModel(id: string) {
     const next = getDevice(id);
     dispatch({
       type: "patchDevice",
@@ -335,12 +388,29 @@ function ConnectedLineCard({
       patch: {
         deviceId: id,
         retail: next?.retail,
+        intent: "upgrade",
         deviceMode:
           entry.deviceMode === "outright" ? "outright" : "finance",
         protect: true,
         financingMonths:
           entry.financingMonths ??
           (isSimplicity ? state.simplicityFinancingMonths : undefined),
+      },
+    });
+    setPicking(false);
+    setQuery("");
+  }
+
+  function clearModel() {
+    dispatch({
+      type: "patchDevice",
+      key: entry.key,
+      patch: {
+        deviceId: placeholderId,
+        deviceMode: "keep-current",
+        intent: "byod",
+        retail: undefined,
+        protect: false,
       },
     });
     setPicking(false);
@@ -370,53 +440,157 @@ function ConnectedLineCard({
 
       <div className="mb-3">
         <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
-          {kind === "tablet" ? "Tablet model" : "Watch model"}
+          What are they doing?
         </p>
-        {chosen && device && !picking ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <DeviceBadge brand={device.brand} kind={device.kind} />
-              <p className="font-medium">{device.name}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPicking(true)}
-              className="shrink-0 text-sm text-muted hover:text-accent"
-            >
-              Change
-            </button>
-          </div>
-        ) : (
-          <PhonePicker
-            query={query}
-            onQuery={setQuery}
-            brand={brand}
-            onBrand={setBrand}
-            matches={matches}
-            onPick={pick}
-            searchPlaceholder={
-              kind === "tablet" ? "Search tablets…" : "Search watches…"
-            }
-            onCancel={
-              chosen
-                ? () => {
-                    setPicking(false);
-                    setQuery("");
-                  }
-                : undefined
-            }
-          />
-        )}
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+          <button
+            type="button"
+            onClick={() => setIntent("byod")}
+            className={`rounded-lg px-3 py-2.5 text-left transition-colors ${
+              isByod
+                ? "bg-background text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            <span className="block text-sm font-medium">BYOD</span>
+            <span className="mt-0.5 block text-xs text-muted">
+              Bring their own
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIntent("upgrade")}
+            className={`rounded-lg px-3 py-2.5 text-left transition-colors ${
+              isBuying
+                ? "bg-background text-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            <span className="block text-sm font-medium">Buying</span>
+            <span className="mt-0.5 block text-xs text-muted">
+              New at Best Buy
+            </span>
+          </button>
+        </div>
       </div>
 
-      {chosen && (
-        <ConnectedPayment
-          entry={entry}
-          dispatch={dispatch}
-          state={state}
-          isSimplicity={isSimplicity}
-        />
+      {isByod && (
+        <>
+          <p className="mb-3 text-sm text-muted">
+            No device payment — they are bringing this {noun} onto the plan.
+            Service still bills from Plan.
+          </p>
+          <div className="mb-3">
+            <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+              Which {noun} do they have? (optional)
+            </p>
+            {chosen && device && !picking ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <DeviceBadge brand={device.brand} kind={device.kind} />
+                  <p className="font-medium">{device.name}</p>
+                </div>
+                <div className="flex shrink-0 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPicking(true)}
+                    className="text-sm text-muted hover:text-accent"
+                  >
+                    Change
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearModel}
+                    className="text-sm text-muted hover:text-accent"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <PhonePicker
+                query={query}
+                onQuery={setQuery}
+                brand={brand}
+                onBrand={setBrand}
+                matches={matches}
+                onPick={pickByodModel}
+                searchPlaceholder={
+                  kind === "tablet" ? "Search tablets…" : "Search watches…"
+                }
+                onCancel={
+                  chosen || isByod
+                    ? () => {
+                        setPicking(false);
+                        setQuery("");
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </div>
+        </>
       )}
+
+      {isBuying && (
+        <>
+          <div className="mb-3">
+            <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">
+              {noun.charAt(0).toUpperCase() + noun.slice(1)} model
+            </p>
+            {chosen && device && !picking ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <DeviceBadge brand={device.brand} kind={device.kind} />
+                  <p className="font-medium">{device.name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPicking(true)}
+                  className="shrink-0 text-sm text-muted hover:text-accent"
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <PhonePicker
+                query={query}
+                onQuery={setQuery}
+                brand={brand}
+                onBrand={setBrand}
+                matches={matches}
+                onPick={pickBuyModel}
+                searchPlaceholder={
+                  kind === "tablet" ? "Search tablets…" : "Search watches…"
+                }
+                onCancel={
+                  chosen
+                    ? () => {
+                        setPicking(false);
+                        setQuery("");
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </div>
+          {chosen && (
+            <ConnectedPayment
+              entry={entry}
+              dispatch={dispatch}
+              state={state}
+              isSimplicity={isSimplicity}
+            />
+          )}
+        </>
+      )}
+
+      {!isByod && !isBuying && (
+        <p className="text-sm text-warn">
+          Set BYOD or Buying on Plan for this {noun} line.
+        </p>
+      )}
+
       {deviceResult && <DeviceSavingsBanner result={deviceResult} />}
     </div>
   );

@@ -12,7 +12,7 @@ export default function NavCard({
 }: {
   href: string;
   title: string;
-  detail: string;
+  detail?: string;
   icon: ReactNode;
   badge?: string;
   badgeTone?: "muted" | "warn";
@@ -52,7 +52,9 @@ export default function NavCard({
               </span>
             )}
           </div>
-          <p className="mt-1 text-sm leading-relaxed text-muted">{detail}</p>
+          {detail ? (
+            <p className="mt-1 text-sm leading-relaxed text-muted">{detail}</p>
+          ) : null}
         </div>
       </div>
     </Link>

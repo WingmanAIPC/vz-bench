@@ -19,6 +19,33 @@ function nextBlockedReason(
   stepId: StepId,
   state: QuoteState,
 ): string | null {
+  if (stepId === "plan") {
+    const tablets = state.devices.filter(
+      (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "tablet",
+    );
+    if (tablets.length < state.tabletLines) {
+      return "Finish assigning each tablet line.";
+    }
+    for (const tablet of tablets) {
+      if (tablet.intent !== "byod" && tablet.intent !== "upgrade") {
+        return "Choose BYOD or Buying for each tablet line.";
+      }
+    }
+
+    const watches = state.devices.filter(
+      (d) => deviceRole(d) === "connected" && connectedKindOf(d) === "watch",
+    );
+    if (watches.length < state.watchLines) {
+      return "Finish assigning each watch line.";
+    }
+    for (const watch of watches) {
+      if (watch.intent !== "byod" && watch.intent !== "upgrade") {
+        return "Choose BYOD or Buying for each watch line.";
+      }
+    }
+    return null;
+  }
+
   if (stepId !== "devices") return null;
 
   const phoneLines = state.devices.filter((d) => deviceRole(d) === "line");
@@ -48,8 +75,14 @@ function nextBlockedReason(
     return "Finish each tablet line before continuing.";
   }
   for (const tablet of tablets) {
-    if (!tablet.deviceId || tablet.deviceId === "customer-tablet") {
-      return "Pick a tablet model for each tablet line.";
+    if (tablet.intent !== "byod" && tablet.intent !== "upgrade") {
+      return "Choose BYOD or Buying for each tablet line.";
+    }
+    if (
+      tablet.intent === "upgrade" &&
+      (!tablet.deviceId || tablet.deviceId === "customer-tablet")
+    ) {
+      return "Pick a tablet model for each buying line.";
     }
   }
 
@@ -60,8 +93,14 @@ function nextBlockedReason(
     return "Finish each watch line before continuing.";
   }
   for (const watch of watches) {
-    if (!watch.deviceId || watch.deviceId === "customer-watch") {
-      return "Pick a watch model for each watch line.";
+    if (watch.intent !== "byod" && watch.intent !== "upgrade") {
+      return "Choose BYOD or Buying for each watch line.";
+    }
+    if (
+      watch.intent === "upgrade" &&
+      (!watch.deviceId || watch.deviceId === "customer-watch")
+    ) {
+      return "Pick a watch model for each buying line.";
     }
   }
 
