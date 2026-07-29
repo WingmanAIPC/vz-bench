@@ -106,19 +106,19 @@ describe("myPlan pricing matches the AutoPay worksheet", () => {
     expect(planPrice("ultimate", 1)).toMatchObject({ perLine: 95, total: 95 });
     expect(planPrice("ultimate", 2)).toMatchObject({ perLine: 85, total: 170 });
     expect(planPrice("ultimate", 3)).toMatchObject({ perLine: 70, total: 210 });
-    expect(planPrice("ultimate", 4)).toMatchObject({ perLine: 65, total: 260 });
-    expect(planPrice("ultimate", 5)).toMatchObject({ perLine: 65, total: 325 });
+    expect(planPrice("ultimate", 4)).toMatchObject({ perLine: 60, total: 240 });
+    expect(planPrice("ultimate", 5)).toMatchObject({ perLine: 60, total: 300 });
   });
 
   it("reproduces the Plus and Welcome columns", () => {
     expect(planPrice("plus", 1)).toMatchObject({ perLine: 80, total: 80 });
     expect(planPrice("plus", 2)).toMatchObject({ perLine: 70, total: 140 });
     expect(planPrice("plus", 3)).toMatchObject({ perLine: 55, total: 165 });
-    expect(planPrice("plus", 4)).toMatchObject({ perLine: 50, total: 200 });
+    expect(planPrice("plus", 4)).toMatchObject({ perLine: 45, total: 180 });
     expect(planPrice("welcome", 1)).toMatchObject({ perLine: 65, total: 65 });
     expect(planPrice("welcome", 2)).toMatchObject({ perLine: 55, total: 110 });
     expect(planPrice("welcome", 3)).toMatchObject({ perLine: 40, total: 120 });
-    expect(planPrice("welcome", 4)).toMatchObject({ perLine: 35, total: 140 });
+    expect(planPrice("welcome", 4)).toMatchObject({ perLine: 30, total: 120 });
   });
 
   it("keeps the legacy net-of-growth table available to switch back", () => {
@@ -144,14 +144,14 @@ describe("mixed myPlan pricing", () => {
       "ultimate",
     ]);
     expect(price).toMatchObject({
-      total: 235,
+      total: 210,
       lines: 5,
       estimated: false,
     });
     expect(price?.breakdown).toEqual([
-      { tier: "ultimate", count: 1, perLine: 65, subtotal: 65 },
-      { tier: "plus", count: 2, perLine: 50, subtotal: 100 },
-      { tier: "welcome", count: 2, perLine: 35, subtotal: 70 },
+      { tier: "ultimate", count: 1, perLine: 60, subtotal: 60 },
+      { tier: "plus", count: 2, perLine: 45, subtotal: 90 },
+      { tier: "welcome", count: 2, perLine: 30, subtotal: 60 },
     ]);
   });
 
@@ -164,10 +164,10 @@ describe("mixed myPlan pricing", () => {
 
   it("computes incremental cost on a mixed account", () => {
     // 2 Welcome + 1 Plus on 3 lines = 2×40 + 1×55 = 135
-    // add Welcome → 4 lines = 3×35 + 1×50 = 155 → incremental $20
+    // add Welcome → 4 lines = 3×30 + 1×45 = 135 → incremental $0
     expect(
       incrementalMixedLineCost(["welcome", "welcome", "plus"], "welcome"),
-    ).toBe(20);
+    ).toBe(0);
   });
 });
 
@@ -208,10 +208,10 @@ describe("myPlan Those Who Serve / Student account discounts", () => {
         upTo: 0,
       },
     );
-    // 4×$65 = $260 plan, −$20 Those Who Serve
-    expect(math.planTotal).toBe(260);
+    // 4×$60 = $240 plan, −$20 Those Who Serve
+    expect(math.planTotal).toBe(240);
     expect(math.myPlanDiscountMonthly).toBe(20);
-    expect(math.verizonMonthlyTotal).toBe(240);
+    expect(math.verizonMonthlyTotal).toBe(220);
   });
 
   it("clears Student when the account grows past 2 lines", () => {

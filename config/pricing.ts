@@ -31,9 +31,9 @@ const unverified = <T,>(value: T, why: string): Unverified<T> => ({
  * existing table lookup keeps working; beyond 5 lines we hold the 4+ rate.
  */
 export const PLAN_PER_LINE: Partial<Record<PlanTier, Record<number, number>>> = {
-  ultimate: { 1: 95, 2: 85, 3: 70, 4: 65, 5: 65 },
-  plus: { 1: 80, 2: 70, 3: 55, 4: 50, 5: 50 },
-  welcome: { 1: 65, 2: 55, 3: 40, 4: 35, 5: 35 },
+  ultimate: { 1: 95, 2: 85, 3: 70, 4: 60, 5: 60 },
+  plus: { 1: 80, 2: 70, 3: 55, 4: 45, 5: 45 },
+  welcome: { 1: 65, 2: 55, 3: 40, 4: 30, 5: 30 },
   // Simplicity is flat per line at every count, which is the whole pitch.
   simplicity: { 1: 45, 2: 45, 3: 45, 4: 45, 5: 45 },
 };
@@ -542,7 +542,7 @@ export interface MixedPlanPrice {
  * *account* smartphone line count N (not that tier's own count).
  *
  * Example — 2 Welcome + 2 Plus + 1 Ultimate on 5 lines:
- * 2×$35 + 2×$50 + 1×$65 = $235.
+ * 2×$30 + 2×$45 + 1×$60 = $210.
  */
 export function mixedPlanPrice(linePlans: MyPlanTier[]): MixedPlanPrice | null {
   const lines = linePlans.length;
