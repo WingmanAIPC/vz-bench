@@ -12,6 +12,7 @@ import {
   isPricedPlan,
   mixedPlanPrice,
   myPlanAccountDiscountAmount,
+  myPlanAutopayShortfallPerLine,
   planPrice,
   priceConnectedDevices,
   simplicityBasePerLine,
@@ -90,6 +91,12 @@ export interface QuoteMath {
    */
   myPlanDiscountMonthly: number;
   myPlanDiscount: MyPlanAccountDiscount;
+
+  /**
+   * Existing accounts switching onto myPlan from grandfathered / unknown only
+   * get $5 AutoPay, not the $10 baked into worksheet rates — add this back.
+   */
+  autopayShortfallMonthly: number;
 
   /** Sum of device retail prices the rep has entered. */
   deviceRetailTotal: number;
@@ -308,6 +315,15 @@ export function computeQuote(
     ? 0
     : myPlanAccountDiscountAmount(myPlanDiscount, state.lines);
 
+  const autopayShortfallPerLine = myPlanAutopayShortfallPerLine(
+    state.txnType,
+    state.accountPlan,
+    isSimplicity ? "simplicity" : "myplan",
+  );
+  const autopayShortfallMonthly = round(
+    autopayShortfallPerLine * state.lines,
+  );
+
   // Simplicity prices per line flat, and the discounts come off that rather
   // than off the myPlan table. Verizon One bundles the first line with home.
   let effectivePlanTotal =
@@ -325,6 +341,7 @@ export function computeQuote(
 
   const verizonMonthlyTotal = round(
     Math.max(0, effectivePlanTotal - myPlanDiscountMonthly) +
+      autopayShortfallMonthly +
       connected.monthly +
       perksTotal +
       verizonDeviceNetMonthly +
@@ -414,6 +431,7 @@ export function computeQuote(
     simplicityDiscountMonthly,
     myPlanDiscountMonthly,
     myPlanDiscount,
+    autopayShortfallMonthly,
     deviceRetailTotal,
     devicesMissingRetail,
     deviceGrossMonthly: round(deviceGrossMonthly),
@@ -611,6 +629,16 @@ function caveatsFor(
   if (state.homeInternet === VERIZON_ONE_ID) {
     caveats.push(
       "Verizon One is new-customer only, BYOD, one bill with taxes and fees included.",
+    );
+  }
+
+  if (
+    !isSimplicity &&
+    (state.txnType === "aal" || state.txnType === "upgrade") &&
+    (state.accountPlan === "grandfathered" || state.accountPlan === "unknown")
+  ) {
+    caveats.push(
+      "Account is on a grandfathered or unknown plan. Worksheet myPlan rates assume $10 AutoPay; existing switch is $5/line — that $5 difference is added above. Many trade / promo offers require myPlan already, and trade-in value can be lower by device condition.",
     );
   }
 

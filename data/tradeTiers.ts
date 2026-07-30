@@ -79,6 +79,7 @@ const GALAXY_FOLDABLES_4_PLUS = [
   "galaxy-z-flip6",
   "galaxy-z-fold6",
   "galaxy-z-flip7",
+  "galaxy-z-flip7-fe",
   "galaxy-z-fold7",
 ];
 
@@ -105,6 +106,7 @@ const PIXEL_6_PLUS = [
   "pixel-10-pro",
   "pixel-10-pro-fold",
   "pixel-10-pro-xl",
+  "pixel-10a",
 ];
 
 const RAZRS = [
@@ -118,6 +120,8 @@ const RAZRS = [
   "moto-razr-2025",
   "moto-razr-plus-2025",
   "moto-razr-ultra-2025",
+  "moto-razr-2025-fifa",
+  "moto-razr-2026",
 ];
 
 const SURFACE = ["surface-duo-2"];
@@ -130,20 +134,19 @@ const SURFACE = ["surface-duo-2"];
  * smartphone to be ineligible outright.
  */
 export const TIER1_LISTS: Record<string, string[]> = {
-  /** OST 408364 — Tiered Trade: up to $830 off select iPhones. */
+  /** OST 409421 — Tiered Trade: up to $830 off select iPhones (7/30–8/11). */
   "tiered-830-iphone": [
     ...APPLE_13_PLUS,
-    ...GALAXY_S21_FLAGSHIPS,
     "galaxy-s21-fe",
     ...GALAXY_S22_PLUS,
-    ...GALAXY_FOLDABLES_3,
+    ...GALAXY_S26,
     ...GALAXY_FOLDABLES_4_PLUS,
     ...PIXEL_6_PLUS,
     ...RAZRS,
     ...SURFACE,
   ],
 
-  /** OST 408433 — Tiered Trade: up to $1000 off select Androids. */
+  /** OST 408433 — Tiered Trade: up to $1000 off select Androids (ended 7/29). */
   "tiered-1000-android": [
     ...APPLE_13_PLUS,
     ...GALAXY_S21_FLAGSHIPS,
@@ -155,18 +158,39 @@ export const TIER1_LISTS: Record<string, string[]> = {
     ...SURFACE,
   ],
 
-  /** OST 409208 — Tiered Trade: up to $1100 off select Samsung smartphones. */
+  /** OST 409413 — Tiered Trade: up to $1000 off select Google smartphones (7/30–8/11). */
+  "tiered-1000-google": [
+    ...APPLE_13_PLUS,
+    "galaxy-s21-fe",
+    ...GALAXY_S22_PLUS,
+    ...GALAXY_S26,
+    ...GALAXY_FOLDABLES_4_PLUS,
+    ...PIXEL_6_PLUS,
+    ...RAZRS,
+    ...SURFACE,
+  ],
+
+  /** OST 409413 — Tiered Trade: up to $800 off select Moto/Orbic smartphones (7/30–8/11). */
+  "tiered-800-moto": [
+    ...APPLE_13_PLUS,
+    "galaxy-s21-fe",
+    ...GALAXY_S22_PLUS,
+    ...GALAXY_S26,
+    ...GALAXY_FOLDABLES_4_PLUS,
+    ...PIXEL_6_PLUS,
+    ...RAZRS,
+    ...SURFACE,
+  ],
+
+  /** OST 409411 — Tiered Trade: up to $1100 off select Samsung smartphones (7/30–8/11). */
   "tiered-1100-samsung": [
     ...APPLE_13_PLUS,
     "galaxy-s21-fe",
     ...GALAXY_S22_PLUS,
     ...GALAXY_S26,
-    ...GALAXY_FOLDABLES_3,
     ...GALAXY_FOLDABLES_4_PLUS,
     ...PIXEL_6_PLUS,
-    "pixel-10a",
     ...RAZRS,
-    "moto-razr-2025-fifa",
     ...SURFACE,
   ],
 };
@@ -224,6 +248,7 @@ export const TRADE_DEVICES: TradeDevice[] = [
 
   // Samsung — foldables
   { id: "galaxy-z-fold7", name: "Galaxy Z Fold7", brand: "samsung" },
+  { id: "galaxy-z-flip7-fe", name: "Galaxy Z Flip7 FE", brand: "samsung" },
   { id: "galaxy-z-flip7", name: "Galaxy Z Flip7", brand: "samsung" },
   { id: "galaxy-z-fold6", name: "Galaxy Z Fold6", brand: "samsung" },
   { id: "galaxy-z-flip6", name: "Galaxy Z Flip6", brand: "samsung" },
@@ -257,6 +282,7 @@ export const TRADE_DEVICES: TradeDevice[] = [
   { id: "pixel-6", name: "Pixel 6", brand: "google" },
 
   // Motorola
+  { id: "moto-razr-2026", name: "Moto Razr 2026", brand: "motorola" },
   { id: "moto-razr-ultra-2025", name: "Razr Ultra 2025", brand: "motorola" },
   { id: "moto-razr-plus-2025", name: "Motorola Razr Plus 2025", brand: "motorola" },
   { id: "moto-razr-2025-fifa", name: "Razr (2025) FIFA Edition", brand: "motorola" },
@@ -295,7 +321,9 @@ export function resolveTradeTier(
 
 export const TIER1_LIST_LABELS: Record<string, string> = {
   "tiered-830-iphone": "$830 Apple",
-  "tiered-1000-android": "$1,000 Android",
+  "tiered-1000-android": "$1,000 Android (ended)",
+  "tiered-1000-google": "$1,000 Google",
+  "tiered-800-moto": "$800 Moto/Orbic",
   "tiered-1100-samsung": "$1,100 Samsung",
 };
 

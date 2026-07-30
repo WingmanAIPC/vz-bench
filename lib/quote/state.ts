@@ -1,6 +1,7 @@
 import {
   type MyPlanTier,
   type MyPlanAccountDiscount,
+  type AccountPlanKind,
   type SimplicityFinancingTerm,
   type TabletPlanTier,
   highestMyPlan,
@@ -74,6 +75,12 @@ export interface QuoteState {
   portIn: boolean;
   currentCarrier: string;
   currentBill?: number;
+  /**
+   * What the existing account is on today. Only meaningful for upgrade / AAL.
+   * Grandfathered or unknown → $5 AutoPay when moving to myPlan (not the $10
+   * baked into the worksheet), and device offers that require myPlan may not apply.
+   */
+  accountPlan: AccountPlanKind;
   /** myPlan mix vs flat Simplicity — drives Plan step UI. */
   planFamily: PlanFamily;
   /**
@@ -134,6 +141,7 @@ export const INITIAL_STATE: QuoteState = {
   watchLines: 0,
   portIn: true,
   currentCarrier: "",
+  accountPlan: "myplan",
   planFamily: "myplan",
   linePlans: ["ultimate"],
   planTier: "ultimate",
@@ -416,6 +424,14 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
         ...planFields,
         ...connectedCounts,
       };
+
+      // New / prepaid accounts are not on a postpaid grandfathered plan.
+      if (
+        next.txnType === "new-account" ||
+        next.txnType === "pre-to-post"
+      ) {
+        next = { ...next, accountPlan: "myplan" };
+      }
 
       const linesChanged =
         (action.patch.lines !== undefined &&

@@ -26,9 +26,10 @@ const planIndex = (tier: PlanTier): number =>
  * date and leave the record in place — a customer quoted three weeks ago will
  * come back holding it.
  *
- * Sources: Verizon Promo Guide 7/23/2026 (CoreBlue pages 6-12, Omni pages
- * 15-23), plus photographed portal pages for the Samsung and Android tiered
- * trades that the Best Buy filtered guide does not carry.
+ * Sources: Verizon Promo Guide / Best Buy portal photographed pages. Apple
+ * $830, Samsung $1,100, Google $1,000, and Moto/Orbic $800 tiered trades
+ * refreshed 7/30/2026 (Consumer OSTs 409421 / 409411 / 409413). Standalone
+ * iPhone / Samsung / Pixel refreshed same day (OSTs 409425 / 409429 / 410070).
  */
 export const PROMOS: Promo[] = [
   // ────────────────────────────────────────────────────────────────────────
@@ -37,20 +38,19 @@ export const PROMOS: Promo[] = [
   // ────────────────────────────────────────────────────────────────────────
   {
     id: "tiered-trade-apple-830",
-    title: "Tiered Trade: up to $830 off Apple",
-    ost: "408364",
-    indirectOst: "408366",
+    title: "Tiered Trade: up to $830 off Select iPhones",
+    ost: "409421",
     category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: true,
-    effectiveThrough: "2026-07-29",
-    source: "7/23 guide p6 (CoreBlue) / p15 (Omni)",
+    effectiveThrough: "2026-08-11",
+    source: "Best Buy portal 7/30 — Consumer OST 409421 (new 7/30–8/11)",
     verified: true,
     tags: ["trade"],
     exclusivityGroup: "smartphone",
     stacksWith: ["switcher-gc-270"],
     requires: {
-      txnTypes: ["new-account", "aal", "upgrade"],
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
       planTiers: ["ultimate", "plus", "welcome"],
       deviceIds: [
         "iphone-17-pro",
@@ -63,21 +63,31 @@ export const PROMOS: Promo[] = [
       tradeTier: 2,
       tier1List: "tiered-830-iphone",
       notes: [
+        "New lines and upgrades on myPlan. Trade-in required for upgrades on myPlan.",
         "Trade device must be active on the account for the 60 consecutive days prior to trade-in (upgrades).",
-        "Trade must be processed via vzw.com/trade-in.",
+        "Discount applied via 36-month recurring BIC; shows within 2–3 billing cycles.",
+        "Stackable with the $270 Switcher Verizon Gift Card.",
+        "Account must be current (no past due) to qualify.",
       ],
     },
     value: (ctx, tier) => {
       if (!tier) return null;
-      const port = isPort(ctx);
       const welcome = ctx.planTier === "welcome";
+      const upgrade = ctx.txnType === "upgrade";
 
+      // Offer-details table (OST 409421): Welcome shows a base amount with a
+      // lower upgrade amount in parentheses. Ultimate/Plus share one column.
       if (ctx.device.deviceId === "iphone-17e") {
-        if (tier === 1) return BIC36(welcome && !port ? 360 : 600);
-        return BIC36(welcome ? (port ? 325 : 180) : 415);
+        if (tier === 1) return BIC36(welcome && upgrade ? 360 : 600);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(415);
       }
-      if (tier === 1) return BIC36(welcome ? (port ? 650 : 360) : 830);
-      return BIC36(welcome ? (port ? 325 : 180) : 415);
+      if (tier === 1) {
+        if (welcome) return BIC36(upgrade ? 360 : 600);
+        return BIC36(830);
+      }
+      if (welcome) return BIC36(upgrade ? 180 : 300);
+      return BIC36(415);
     },
   },
 
@@ -89,7 +99,8 @@ export const PROMOS: Promo[] = [
     category: "new-line",
     channels: ["coreblue", "omni"],
     endingSoon: true,
-    source: "7/23 guide p8 (CoreBlue) / p17 (Omni)",
+    effectiveThrough: "2026-07-29",
+    source: "7/23 guide p8 (CoreBlue) / p17 (Omni) — superseded by OST 409425",
     verified: true,
     tags: ["no-trade", "standalone-device"],
     exclusivityGroup: "smartphone",
@@ -125,14 +136,59 @@ export const PROMOS: Promo[] = [
   },
 
   {
+    id: "standalone-iphone-5mo",
+    title: "Standalone: Select iPhones as low as $5/mo",
+    ost: "409425",
+    category: "new-line",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-08-11",
+    source: "Best Buy portal 7/30 — Consumer OST 409425 (new 7/30–8/11)",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "pre-to-post"],
+      planTiers: ["ultimate", "plus"],
+      deviceIds: [
+        "iphone-17",
+        "iphone-air",
+        "iphone-17-pro",
+        "iphone-17-pro-max",
+      ],
+      notes: [
+        "New line on myPlan only — upgrades and Simplicity are not eligible.",
+        "Not stackable with trade offers or other standalone device offers.",
+        "No trade-in required.",
+        "Pass-through credit; shows within 2–3 billing cycles. Account must be current.",
+        "Welcome is N/A on every device in this offer.",
+      ],
+    },
+    value: (ctx) => {
+      const table: Record<string, [number, number]> = {
+        // [ultimate, plus] — Welcome N/A
+        "iphone-17": [649.99, 469.99],
+        "iphone-air": [639.99, 459.99],
+        "iphone-17-pro": [739.99, 559.99],
+        "iphone-17-pro-max": [659.99, 479.99],
+      };
+      const row = table[ctx.device.deviceId];
+      if (!row) return null;
+      return BIC36(ctx.planTier === "ultimate" ? row[0] : row[1]);
+    },
+  },
+
+  {
     id: "select-5g-0mo",
     title: "Select 5G smartphones as low as $0/mo",
     ost: "408466",
     indirectOst: "408467",
     category: "new-line",
     channels: ["coreblue", "omni"],
-    endingSoon: true,
-    source: "7/23 guide p7 (CoreBlue) / p16 (Omni)",
+    endingSoon: false,
+    effectiveThrough: "2026-09-30",
+    source: "Best Buy portal 7/30 — Consumer OST 408466 (period 4/2–9/30, new end date)",
     verified: true,
     tags: ["no-trade", "standalone-device"],
     exclusivityGroup: "smartphone",
@@ -146,21 +202,20 @@ export const PROMOS: Promo[] = [
         "iphone-16-plus",
         "iphone-15",
         "iphone-15-plus",
+        "pixel-9a",
         "galaxy-s25",
-        "galaxy-a36",
-        "galaxy-a37",
-        "galaxy-a17",
-        "pixel-10a",
         "moto-razr-2026",
-        "moto-razr",
+        "moto-g-2026",
         "moto-razr-fifa",
-        "moto-edge-2026",
-        "orbic-trophy",
+        "moto-edge",
       ],
       notes: [
-        "Requires a new line of service.",
+        "Requires a new line of service — upgrades are not eligible.",
+        "Flat credit on Ultimate / Plus / Welcome (same amount every tier).",
         "iPhone 16 Plus, iPhone 15 and iPhone 15 Plus are 'While Supplies Last'.",
-        "Discount applied via 36 month recurring BIC.",
+        "Moto Razr 2026 and Moto G 2026 listed as starting 5/21/26.",
+        "Discount applied via 36-month recurring BIC on DPP or month-to-month.",
+        "Not stackable with other standalone or trade offers. Account must be current.",
       ],
     },
     value: (ctx) => {
@@ -170,16 +225,12 @@ export const PROMOS: Promo[] = [
         "iphone-16-plus": 830,
         "iphone-15": 630,
         "iphone-15-plus": 730,
+        "pixel-9a": 500,
         "galaxy-s25": 800,
-        "galaxy-a36": 400,
-        "galaxy-a37": 450,
-        "galaxy-a17": 250,
-        "pixel-10a": 500,
         "moto-razr-2026": 800,
-        "moto-razr": 600,
+        "moto-g-2026": 280,
         "moto-razr-fifa": 600,
-        "moto-edge-2026": 530,
-        "orbic-trophy": 370,
+        "moto-edge": 400,
       };
       const amount = amounts[ctx.device.deviceId];
       return amount ? BIC36(amount) : null;
@@ -256,7 +307,7 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
-    source: "Portal photo, promo period 5/21-7/29",
+    source: "Portal photo, promo period 5/21-7/29 — superseded by OST 409429",
     verified: true,
     tags: ["no-trade", "standalone-device"],
     exclusivityGroup: "smartphone",
@@ -293,6 +344,49 @@ export const PROMOS: Promo[] = [
   },
 
   {
+    id: "standalone-samsung-5mo",
+    title: "Standalone: Select Samsung Models as low as $5/mo",
+    ost: "409429",
+    category: "new-line",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-08-11",
+    source: "Best Buy portal 7/30 — Consumer OST 409429 (new 7/30–8/11)",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: [
+        "galaxy-s26",
+        "galaxy-s26-plus",
+        "galaxy-s26-ultra",
+        "galaxy-s25-edge",
+      ],
+      notes: [
+        "New line on myPlan only — upgrades and Simplicity are not eligible.",
+        "Not stackable with trade offers or other standalone device offers.",
+        "No trade-in required.",
+        "Pass-through credit; shows within 2–3 billing cycles. Account must be current.",
+      ],
+    },
+    value: (ctx) => {
+      const table: Record<string, [number, number, number]> = {
+        // [ultimate, plus, welcome]
+        "galaxy-s26": [719.99, 539.99, 359.99],
+        "galaxy-s26-plus": [739.99, 559.99, 379.99],
+        "galaxy-s25-edge": [739.99, 559.99, 379.99],
+        "galaxy-s26-ultra": [759.99, 579.99, 399.99],
+      };
+      const row = table[ctx.device.deviceId];
+      if (!row) return null;
+      return BIC36(row[planIndex(ctx.planTier)]);
+    },
+  },
+
+  {
     id: "flash-sale-google-0mo",
     title: "Flash Sale: select Google models as low as $0/mo",
     ost: "409190",
@@ -300,7 +394,7 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
-    source: "Portal photo, promo period 5/28-7/29",
+    source: "Portal photo, promo period 5/28-7/29 — superseded by OST 410070",
     verified: true,
     tags: ["no-trade", "standalone-device"],
     exclusivityGroup: "smartphone",
@@ -336,6 +430,43 @@ export const PROMOS: Promo[] = [
   },
 
   {
+    id: "standalone-pixel-0mo",
+    title: "Standalone: Google Pixel 10 Series as low as $0/mo",
+    ost: "410070",
+    category: "new-line",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-08-11",
+    source: "Best Buy portal 7/30 — Consumer OST 410070 (new 7/30–8/11)",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: ["pixel-10", "pixel-10-pro", "pixel-10-pro-xl"],
+      notes: [
+        "New line on myPlan only — upgrades and Simplicity are not eligible.",
+        "Not stackable with trade offers or other standalone device offers.",
+        "No trade-in required.",
+        "Pass-through credit; shows within 2–3 billing cycles. Account must be current.",
+      ],
+    },
+    value: (ctx) => {
+      const table: Record<string, [number, number, number]> = {
+        // [ultimate, plus, welcome]
+        "pixel-10": [619.99, 439.99, 259.99],
+        "pixel-10-pro": [1000, 1000, 1000],
+        "pixel-10-pro-xl": [659.99, 479.99, 299.99],
+      };
+      const row = table[ctx.device.deviceId];
+      if (!row) return null;
+      return BIC36(row[planIndex(ctx.planTier)]);
+    },
+  },
+
+  {
     id: "fold8-simplicity-460",
     title: "Standalone: up to $460 off Z Fold8 on Simplicity",
     ost: "409969",
@@ -363,23 +494,88 @@ export const PROMOS: Promo[] = [
     value: () => ({ amountOff: 460, termMonths: 0, kind: "bic" }),
   },
 
-  // Samsung and Android tiered trades. These do not appear in the Best Buy
-  // filtered guide; they were photographed from the full portal and the payout
-  // matrices were not legible. Eligibility is encoded, values are not.
+  {
+    id: "flash-sale-simplicity-s24-340",
+    title: "Flash Sale: up to $340 off Select Samsung on Simplicity",
+    ost: "410320",
+    category: "standalone",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveThrough: "2026-09-30",
+    source: "Best Buy portal 7/30 — Consumer OST 410320 (new 7/30–9/30)",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["simplicity"],
+      deviceIds: ["galaxy-s24", "galaxy-s24-ultra"],
+      notes: [
+        "Simplicity only — not Simplicity Plus/Pro or myPlan.",
+        "Instant point-of-sale discount. No trade-in required.",
+        "Device payment (36 months) or retail pricing.",
+        "Upgrades need URC EA, TA, EC or UN.",
+        "Stacks with Better Deal Closer, Better Deal Discount, Bring a Number and Switch & Save — not loaded yet; confirm by hand.",
+        "Not stackable with trade offers or other standalone device offers (including S26 Simplicity Plus / S26 Ultra Simplicity Pro standalones).",
+        "Account must be current (no past due).",
+      ],
+    },
+    value: (ctx) => {
+      const amounts: Record<string, number> = {
+        "galaxy-s24": 180,
+        "galaxy-s24-ultra": 340,
+      };
+      const amount = amounts[ctx.device.deviceId];
+      return amount ? { amountOff: amount, termMonths: 0, kind: "bic" } : null;
+    },
+  },
+
+  {
+    id: "flash-sale-simplicity-s25-edge-284",
+    title: "Flash Sale: up to $284 off S25 Edge on Simplicity",
+    ost: "410708",
+    category: "standalone",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveThrough: "2026-09-30",
+    source: "Best Buy portal 7/30 — Consumer OST 410708 (new 7/30–9/30)",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["simplicity"],
+      deviceIds: ["galaxy-s25-edge"],
+      notes: [
+        "Simplicity only — not Simplicity Plus/Pro or myPlan.",
+        "Instant point-of-sale discount. No trade-in required.",
+        "Device payment over 12, 24, 36 or 48 months, or retail pricing.",
+        "Upgrades need URC EA, TA, EC or UN.",
+        "Stacks with Better Deal Closer, Better Deal Discount, Bring a Number and Switch & Save — not loaded yet; confirm by hand.",
+        "Not stackable with trade offers or other standalone device offers.",
+        "Account must be current (no past due).",
+      ],
+    },
+    value: () => ({ amountOff: 284, termMonths: 0, kind: "bic" }),
+  },
+
+  // Samsung and Android tiered trades. Photographed from the Best Buy portal.
   {
     id: "tiered-trade-samsung-1100",
-    title: "Tiered Trade: up to $1,100 off Samsung",
-    ost: "409208",
+    title: "Tiered Trade: up to $1,100 off Select Samsung Smartphones",
+    ost: "409411",
     category: "trade",
     channels: ["coreblue", "omni"],
     endingSoon: true,
-    effectiveThrough: "2026-07-29",
-    source: "Portal OST 409208, promo period 5/22-7/29",
+    effectiveThrough: "2026-08-11",
+    source: "Best Buy portal 7/30 — Consumer OST 409411 (new 7/30–8/11)",
     verified: true,
     tags: ["trade"],
     exclusivityGroup: "smartphone",
     requires: {
-      txnTypes: ["new-account", "aal", "upgrade"],
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
       planTiers: ["ultimate", "plus", "welcome"],
       deviceIds: [
         "galaxy-s26-ultra",
@@ -388,36 +584,71 @@ export const PROMOS: Promo[] = [
         "galaxy-z-fold7",
         "galaxy-z-flip7",
         "galaxy-s26",
+        "galaxy-a37",
+        "galaxy-a17",
       ],
       tradeRequired: true,
       tradeTier: 2,
       tier1List: "tiered-1100-samsung",
       notes: [
-        "Guaranteed Trade-In: any iPhone, Samsung, Google or Motorola smartphone including legacy models, or any other eligible Android device — damaged trade-in accepted.",
-        "Device must be active on the customer's account for 60 days prior to trade-in.",
-        "Not stackable with any no-trade or trade-in promotions.",
-        "Galaxy S26 pays $900 Tier 1 on Ultimate/Plus regardless of port; the rest of the lineup pays $1,100 Tier 1 on port.",
+        "New lines and upgrades on myPlan.",
+        "Not stackable with standalone smartphone offers or Simplicity.",
+        "For upgrades, trade-in device must be active on the account for 60 consecutive days prior to purchase.",
+        "Customers must submit the trade-in within 60 days of order completion.",
+        "Discount applied via 36-month recurring BIC; shows within 2–3 billing cycles.",
+        "Limited to one trade-in device at the promotional value per eligible purchase.",
+        "Account must be current (no past due) to qualify.",
       ],
     },
     value: (ctx, tier) => {
       if (!tier) return null;
-      const port = isPort(ctx);
       const welcome = ctx.planTier === "welcome";
       const plus = ctx.planTier === "plus";
-      const s26 = ctx.device.deviceId === "galaxy-s26";
+      const upgrade = ctx.txnType === "upgrade";
+      const id = ctx.device.deviceId;
 
-      if (tier === 1) {
-        if (s26) {
-          if (welcome) return BIC36(port ? 900 : 360);
-          return BIC36(900);
-        }
-        if (welcome) return BIC36(port ? 900 : 360);
-        return BIC36(port ? 1100 : 900);
+      const premium = [
+        "galaxy-s26-ultra",
+        "galaxy-s26-plus",
+        "galaxy-s25-edge",
+        "galaxy-z-fold7",
+        "galaxy-z-flip7",
+      ].includes(id);
+
+      if (id === "galaxy-a17") {
+        if (tier === 2 && welcome && upgrade) return BIC36(180);
+        return BIC36(250);
       }
 
-      if (plus) return BIC36(450);
-      if (welcome) return BIC36(port ? 300 : 180);
-      return BIC36(port ? 550 : 450);
+      if (id === "galaxy-a37") {
+        if (tier === 1) return BIC36(welcome && upgrade ? 360 : 450);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(450);
+      }
+
+      if (id === "galaxy-s26") {
+        if (tier === 1) {
+          if (welcome) return BIC36(upgrade ? 360 : 600);
+          return BIC36(900);
+        }
+        if (plus) return BIC36(450);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(upgrade ? 450 : 550);
+      }
+
+      // Premium lineup: S26 Ultra / S26+ / S25 Edge / Fold7 / Flip7
+      if (premium) {
+        if (tier === 1) {
+          if (welcome) return BIC36(upgrade ? 180 : 300);
+          if (plus) return BIC36(900);
+          return BIC36(upgrade ? 900 : 1100);
+        }
+        if (plus) return BIC36(450);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(upgrade ? 450 : 550);
+      }
+
+      return null;
     },
   },
 
@@ -429,7 +660,7 @@ export const PROMOS: Promo[] = [
     channels: ["coreblue", "omni"],
     endingSoon: true,
     effectiveThrough: "2026-07-29",
-    source: "Portal OST 408433, promo period 4/2-7/29",
+    source: "Portal OST 408433, promo period 4/2-7/29 — superseded by Google OST 409413",
     verified: true,
     tags: ["trade"],
     exclusivityGroup: "smartphone",
@@ -522,6 +753,127 @@ export const PROMOS: Promo[] = [
   },
 
   {
+    id: "tiered-trade-google-1000",
+    title: "Tiered Trade: up to $1,000 Off Select Google Smartphones",
+    ost: "409413",
+    category: "trade",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-08-11",
+    source: "Best Buy portal 7/30 — Consumer OST 409413 (new 7/30–8/11)",
+    verified: true,
+    tags: ["trade"],
+    exclusivityGroup: "smartphone",
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: ["pixel-10-pro", "pixel-10-pro-xl", "pixel-10"],
+      tradeRequired: true,
+      tradeTier: 2,
+      tier1List: "tiered-1000-google",
+      notes: [
+        "New lines and upgrades on myPlan (Unlimited Welcome / Plus / Ultimate).",
+        "Shares Consumer OST 409413 with the Moto/Orbic $800 tiered trade.",
+        "Not stackable with standalone smartphone offers or Simplicity.",
+        "Device Payment (36 months) or full retail price.",
+        "For upgrades, trade-in device must be active on the account for 60 consecutive days prior to purchase.",
+        "Discount applied via 36-month recurring BIC; shows within 2–3 billing cycles.",
+        "Limited to one trade-in device at the promotional value per eligible purchase.",
+        "Account must be current (no past due) to qualify.",
+      ],
+    },
+    value: (ctx, tier) => {
+      if (!tier) return null;
+      const welcome = ctx.planTier === "welcome";
+      const plus = ctx.planTier === "plus";
+      const upgrade = ctx.txnType === "upgrade";
+      const id = ctx.device.deviceId;
+      const isPro = id === "pixel-10-pro" || id === "pixel-10-pro-xl";
+
+      if (isPro) {
+        if (tier === 1) {
+          if (welcome) return BIC36(upgrade ? 360 : 600);
+          if (plus) return BIC36(800);
+          return BIC36(upgrade ? 800 : 1000);
+        }
+        if (plus) return BIC36(400);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(upgrade ? 400 : 500);
+      }
+
+      if (id === "pixel-10") {
+        if (tier === 1) {
+          if (welcome) return BIC36(upgrade ? 360 : 600);
+          return BIC36(800);
+        }
+        if (plus) return BIC36(400);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(upgrade ? 400 : 500);
+      }
+
+      return null;
+    },
+  },
+
+  {
+    id: "tiered-trade-moto-800",
+    title: "Tiered Trade: up to $800 off Select Moto/Orbic Smartphones",
+    ost: "409413",
+    category: "trade",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveThrough: "2026-08-11",
+    source: "Best Buy portal 7/30 — Consumer OST 409413 (new 7/30–8/11)",
+    verified: true,
+    tags: ["trade"],
+    exclusivityGroup: "smartphone",
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: ["moto-razr-2026", "moto-edge-2026", "orbic-trophy"],
+      tradeRequired: true,
+      tradeTier: 2,
+      tier1List: "tiered-800-moto",
+      notes: [
+        "New lines and upgrades on myPlan. Shares Consumer OST 409413 with the Google $1,000 tiered trade.",
+        "Portal buy labels say Moto Razr (2024) / Moto Edge (2024); catalogue entries are moto-razr-2026 / moto-edge-2026.",
+        "Not stackable with standalone smartphone offers.",
+        "Device Payment (36 months) or full retail price.",
+        "For upgrades, trade-in device must be active on the account for 60 consecutive days prior to purchase.",
+        "Discount applied via 36-month recurring BIC; shows within 2–3 billing cycles.",
+        "Limited to one trade-in device at the promotional value per eligible purchase.",
+        "Account must be current (no past due) to qualify.",
+      ],
+    },
+    value: (ctx, tier) => {
+      if (!tier) return null;
+      const welcome = ctx.planTier === "welcome";
+      const upgrade = ctx.txnType === "upgrade";
+      const id = ctx.device.deviceId;
+
+      if (id === "moto-razr-2026") {
+        if (tier === 1) return BIC36(welcome && upgrade ? 360 : 800);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(400);
+      }
+
+      if (id === "moto-edge-2026") {
+        if (tier === 1) return BIC36(welcome && upgrade ? 360 : 530);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(400);
+      }
+
+      if (id === "orbic-trophy") {
+        if (tier === 1) return BIC36(360);
+        if (welcome) return BIC36(upgrade ? 180 : 300);
+        return BIC36(360);
+      }
+
+      return null;
+    },
+  },
+
+  {
     id: "tiered-trade-fold8-1100-upgrade",
     title: "Tiered Trade: up to $1,100 off Z Fold8 (upgrade)",
     ost: "409917",
@@ -545,7 +897,7 @@ export const PROMOS: Promo[] = [
         "Limited to one trade-in device per eligible device purchase.",
         "Trade-in must be submitted within 60 days of order completion.",
         "Not stackable with any standalone promotions.",
-        "Tier 1/Tier 2 trade-in lists match OST 409208 ($1,100 Samsung tiered trade).",
+        "Tier 1/Tier 2 trade-in lists match OST 409411 ($1,100 Samsung tiered trade).",
       ],
     },
     value: (_ctx, tier) => {
@@ -621,7 +973,7 @@ export const PROMOS: Promo[] = [
         "Account must be current — past-due balances disqualify.",
         "Trade-in must be submitted within 60 days of order completion.",
         "Ultimate and Welcome pay more on new lines than upgrades; Plus is flat.",
-        "Tier 1/Tier 2 trade-in lists match OST 409208 ($1,100 Samsung tiered trade).",
+        "Tier 1/Tier 2 trade-in lists match OST 409411 ($1,100 Samsung tiered trade).",
       ],
     },
     value: (ctx, tier) => {
@@ -694,6 +1046,7 @@ export const PROMOS: Promo[] = [
         "DPP, full retail, or DFO.",
         "Damaged trade is not eligible.",
         "Guide lists OST 409182 / Indirect 409183 for this iPad offer — portal doc 409182 is the Android tablet promo.",
+        "Shares Consumer OST 409182 with trade-android-tablet-650.",
       ],
     },
     value: (ctx) => BIC36(ctx.planTier === "welcome" ? 320 : 500),
@@ -701,13 +1054,13 @@ export const PROMOS: Promo[] = [
 
   {
     id: "trade-android-tablet-650",
-    title: "Trade: up to $650 off an Android tablet",
+    title: "Trade: up to $650 off Select Android Tablets",
     ost: "409182",
     category: "connected-device",
     channels: ["coreblue", "omni"],
-    endingSoon: true,
-    effectiveThrough: "2026-07-29",
-    source: "Portal OST 409182, promo period 7/1-7/29",
+    endingSoon: false,
+    effectiveThrough: "2026-09-30",
+    source: "Best Buy portal 7/30 — Consumer OST 409182 (period 7/1–9/30, new end date)",
     verified: true,
     tags: ["trade"],
     exclusivityGroup: "tablet",
@@ -722,8 +1075,8 @@ export const PROMOS: Promo[] = [
         "Not stackable with any other tablet offers.",
         "Account must be current — past-due balances disqualify.",
         "One trade-in at promotional value per eligible device purchase.",
-        "Trade-in must be submitted within 30 days of order completion.",
-        "Portal confirms OST 409182 is this Android tablet offer (not the iPad trade).",
+        "Trade-in must be submitted within 60 days of order completion.",
+        "Shares Consumer OST 409182 with the iPad trade offer in the guide — portal doc is this Android tablet promo.",
       ],
     },
     value: (ctx) => {
@@ -742,13 +1095,13 @@ export const PROMOS: Promo[] = [
 
   {
     id: "trade-apple-watch-300",
-    title: "Trade: up to $300 off an Apple Watch",
+    title: "Trade: up to $300 off Apple Watches",
     ost: "409193",
     category: "connected-device",
     channels: ["coreblue", "omni"],
-    endingSoon: true,
-    effectiveThrough: "2026-07-29",
-    source: "Portal photo, promo period 5/28-7/29",
+    endingSoon: false,
+    effectiveThrough: "2026-09-30",
+    source: "Best Buy portal 7/30 — Consumer OST 409193 (period 5/28–9/30, new end date)",
     verified: true,
     tags: ["trade"],
     exclusivityGroup: "watch",
@@ -759,8 +1112,11 @@ export const PROMOS: Promo[] = [
       tradeRequired: true,
       notes: [
         "Watch plan required, on a new connected line.",
+        "Not stackable with any other watch promos.",
         "Trade watch must be in good working condition — the promo pays nothing otherwise.",
-        "Upgrades need URC EA, TA, EC or UN.",
+        "Trade-in must be active on the account for 60 consecutive days prior to purchase.",
+        "Upgrades need URC EA, TA, EC or UN (phone upgrade path).",
+        "Discount via 36-month BIC; shows within 2–3 billing cycles. Account must be current.",
       ],
     },
     value: (ctx) => BIC36(ctx.planTier === "welcome" ? 200 : 300),
@@ -790,6 +1146,7 @@ export const PROMOS: Promo[] = [
         "Account must be current — past-due balances disqualify.",
         "Trade-in must be active on the account for 60 days prior to purchase.",
         "Portal header still says up to $450; Watch6/Pixel Watch lines struck through 7/22. Buy devices are now Watch8 family; max Plus-tier credit is $400.",
+        "Shares Consumer OST 409396 with bmsm-watch-120 (Apple Watch BMSM) — confirm if Android watch trade keeps this OST after the 9/30 Apple Watch extension.",
       ],
     },
     value: (ctx) => {
@@ -895,13 +1252,14 @@ export const PROMOS: Promo[] = [
 
   {
     id: "bmsm-watch-120",
-    title: "BMSM: $120 off an Apple Watch",
-    ost: "409732",
+    title: "BMSM: up to $120 off Select Apple Watches w/ any iPhone",
+    ost: "409396",
     indirectOst: "409733",
     category: "connected-device",
     channels: ["coreblue", "omni"],
-    endingSoon: true,
-    source: "7/23 guide p11 (CoreBlue) / p21 (Omni)",
+    endingSoon: false,
+    effectiveThrough: "2026-09-30",
+    source: "Best Buy portal 7/30 — Consumer OST 409396 (period 7/1–9/30, new end date)",
     verified: true,
     tags: ["bmsm"],
     exclusivityGroup: "watch",
@@ -909,13 +1267,16 @@ export const PROMOS: Promo[] = [
     // not a list. Tag matching keeps this true when new no-trade offers land.
     conflictsWithTags: ["gti", "no-trade"],
     requires: {
-      txnTypes: ["new-account", "aal"],
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
       planTiers: ["ultimate", "plus", "welcome"],
       deviceTags: ["apple-watch"],
       basketDeviceTags: ["iphone"],
       notes: [
-        "New connected line required.",
-        "CPO devices count as eligible buy devices.",
+        "Any 5G iPhone on DPP (CPO smartphones count) plus a new connected watch line.",
+        "Not stackable with any other watch promos.",
+        "Discount via 36-month BIC; shows within 2–3 billing cycles. Account must be current.",
+        "Phone upgrades listed as URC EA or EC on this OST.",
+        "Shares Consumer OST 409396 with the Android watch trade offer — portal page is this Apple Watch BMSM.",
       ],
     },
     value: () => BIC36(120),

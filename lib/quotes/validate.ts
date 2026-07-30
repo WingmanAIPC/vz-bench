@@ -24,6 +24,7 @@ const PLAN_FAMILIES = ["myplan", "simplicity"] as const;
 const MYPLAN_TIERS = MYPLAN_TIER_ORDER;
 const TABLET_PLAN_TIERS = ["welcome", "unlimited", "plus"] as const;
 const MYPLAN_ACCOUNT_DISCOUNTS = ["none", "those-who-serve", "student"] as const;
+const ACCOUNT_PLANS = ["myplan", "grandfathered", "unknown"] as const;
 const PROTECTION_LEVELS = ["basic", "complete"] as const;
 const MEMBERSHIPS = ["none", "plus", "total"] as const;
 const DEVICE_MODES = ["keep-current", "finance", "outright"] as const;
@@ -213,9 +214,16 @@ export function parseQuoteState(value: unknown): QuoteState | null {
       : INITIAL_STATE.watchLines,
   );
 
+  const txnType = oneOf(value.txnType, TXN_TYPES, INITIAL_STATE.txnType);
+  const accountPlan =
+    txnType === "new-account" || txnType === "pre-to-post"
+      ? "myplan"
+      : oneOf(value.accountPlan, ACCOUNT_PLANS, INITIAL_STATE.accountPlan);
+
   return {
     channel: oneOf(value.channel, CHANNELS, INITIAL_STATE.channel),
-    txnType: oneOf(value.txnType, TXN_TYPES, INITIAL_STATE.txnType),
+    txnType,
+    accountPlan,
     lines,
     tabletLines,
     watchLines,

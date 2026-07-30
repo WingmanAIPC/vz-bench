@@ -454,7 +454,31 @@ export const HOME_INTERNET: HomeInternetPlan[] = [
   },
 ];
 
-export const MOBILE_HOME_DISCOUNT = 15;
+/** Worksheet myPlan rates include a $10/line AutoPay discount. */
+export const MYPLAN_AUTOPAY_DISCOUNT = 10;
+
+/**
+ * Existing accounts moving onto myPlan from a grandfathered / unknown plan
+ * only get $5/line AutoPay — $5 less than the worksheet rate assumes.
+ */
+export const MYPLAN_AUTOPAY_EXISTING_SWITCH = 5;
+
+export type AccountPlanKind = "myplan" | "grandfathered" | "unknown";
+
+/**
+ * Extra $/line to add to worksheet myPlan rates when AutoPay is the $5
+ * existing-switch amount instead of the $10 baked into the CRW.
+ */
+export function myPlanAutopayShortfallPerLine(
+  txnType: TxnType,
+  accountPlan: AccountPlanKind,
+  planFamily: "myplan" | "simplicity",
+): number {
+  if (planFamily !== "myplan") return 0;
+  if (txnType !== "aal" && txnType !== "upgrade") return 0;
+  if (accountPlan === "myplan") return 0;
+  return MYPLAN_AUTOPAY_DISCOUNT - MYPLAN_AUTOPAY_EXISTING_SWITCH;
+}
 
 export const VERIZON_ONE = {
   monthlyWithAutopay: 70,

@@ -175,12 +175,31 @@ describe("5. plan tier changes device value, not just plan price", () => {
     expect(tradeValue(on("plus", true))).toBe(830);
   });
 
-  it("pays $650 on Welcome for a port", () => {
-    expect(tradeValue(on("welcome", true))).toBe(650);
+  it("pays $600 on Welcome for a new-line port", () => {
+    expect(tradeValue(on("welcome", true))).toBe(600);
   });
 
-  it("drops to $360 on Welcome for a non-port upgrade", () => {
+  it("drops to $360 on Welcome for an upgrade", () => {
     expect(tradeValue(on("welcome", false, "upgrade"))).toBe(360);
+  });
+
+  it("pays $300 Welcome Tier 2 on a new line, $180 on upgrade", () => {
+    const newLine = runEngine(
+      ctx({
+        planTier: "welcome",
+        txnType: "new-account",
+        devices: [phone("iphone-17-pro", 2)],
+      }),
+    );
+    const upgrade = runEngine(
+      ctx({
+        planTier: "welcome",
+        txnType: "upgrade",
+        devices: [phone("iphone-17-pro", 2)],
+      }),
+    );
+    expect(tradeValue(newLine)).toBe(300);
+    expect(tradeValue(upgrade)).toBe(180);
   });
 
   it("halves to $415 on a Tier 2 trade with Ultimate", () => {
@@ -271,9 +290,9 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     trade: { deviceId: tradeDeviceId },
   });
 
-  it("pays a Galaxy S21 as Tier 1 on the $830 Apple offer", () => {
+  it("pays a Galaxy S21 FE as Tier 1 on the $830 Apple offer", () => {
     const result = runEngine(
-      ctx({ devices: [traded("iphone-17-pro", "galaxy-s21")] }),
+      ctx({ devices: [traded("iphone-17-pro", "galaxy-s21-fe")] }),
     );
     const trade = result.eligible.find(
       (e) => e.promo.id === "tiered-trade-apple-830",
@@ -281,14 +300,14 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     expect(trade?.value.amountOff).toBe(830);
   });
 
-  it("drops the same S21 to Tier 2 on the $1,100 Samsung offer", () => {
-    // Same phone, same order, different offer — the lists genuinely differ, and
-    // this $415 gap is the case a rep cannot catch by eye.
-    expect(resolveTradeTier("galaxy-s21", "tiered-830-iphone")).toBe(1);
+  it("drops a Galaxy S21 flagship to Tier 2 on the $830 Apple offer", () => {
+    // OST 409421 Tier 1 starts at S21 FE — S21 / S21+ / Ultra are Tier 2.
+    expect(resolveTradeTier("galaxy-s21", "tiered-830-iphone")).toBe(2);
+    expect(resolveTradeTier("galaxy-s21-fe", "tiered-830-iphone")).toBe(1);
     expect(resolveTradeTier("galaxy-s21", "tiered-1100-samsung")).toBe(2);
   });
 
-  it("pays $1,100 Tier 1 on a port-in S26 Ultra", () => {
+  it("pays $1,100 Tier 1 on a new-line S26 Ultra", () => {
     const result = runEngine(
       ctx({
         devices: [traded("galaxy-s26-ultra", "galaxy-s24-ultra")],
@@ -299,6 +318,20 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     );
     expect(trade?.value.amountOff).toBe(1100);
     expect(result.pending).toHaveLength(0);
+  });
+
+  it("pays $900 Tier 1 on an S26 Ultra upgrade", () => {
+    const result = runEngine(
+      ctx({
+        txnType: "upgrade",
+        portIn: false,
+        devices: [traded("galaxy-s26-ultra", "galaxy-s24-ultra")],
+      }),
+    );
+    const trade = result.eligible.find(
+      (e) => e.promo.id === "tiered-trade-samsung-1100",
+    );
+    expect(trade?.value.amountOff).toBe(900);
   });
 
   it("pays $450 Tier 2 on Plus regardless of port", () => {
@@ -315,7 +348,7 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     expect(trade?.value.amountOff).toBe(450);
   });
 
-  it("caps Galaxy S26 at $900 Tier 1 on Ultimate without a port", () => {
+  it("caps Galaxy S26 at $900 Tier 1 on Ultimate", () => {
     const result = runEngine(
       ctx({
         portIn: false,
@@ -328,30 +361,173 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     expect(trade?.value.amountOff).toBe(900);
   });
 
-  it("pays $1,000 Tier 1 on a Pixel 10 Pro", () => {
+  it("pays $450 Tier 1 on Galaxy A37 and $250 on A17", () => {
+    const a37 = runEngine(
+      ctx({ devices: [traded("galaxy-a37", "galaxy-s24-ultra")] }),
+    );
+    const a17 = runEngine(
+      ctx({ devices: [traded("galaxy-a17", "galaxy-s24-ultra")] }),
+    );
+    expect(
+      a37.eligible.find((e) => e.promo.id === "tiered-trade-samsung-1100")
+        ?.value.amountOff,
+    ).toBe(450);
+    expect(
+      a17.eligible.find((e) => e.promo.id === "tiered-trade-samsung-1100")
+        ?.value.amountOff,
+    ).toBe(250);
+  });
+
+  it("pays $1,000 Tier 1 on a Pixel 10 Pro (Google OST 409413)", () => {
     const result = runEngine(
-      ctx({ devices: [traded("pixel-10-pro", "pixel-9-pro")] }),
+      ctx({
+        asOf: "2026-07-30",
+        devices: [traded("pixel-10-pro", "pixel-9-pro")],
+      }),
     );
     const trade = result.eligible.find(
-      (e) => e.promo.id === "tiered-trade-android-1000",
+      (e) => e.promo.id === "tiered-trade-google-1000",
     );
     expect(trade?.value.amountOff).toBe(1000);
     expect(result.pending.map((p) => p.promo.id)).not.toContain(
-      "tiered-trade-android-1000",
+      "tiered-trade-google-1000",
     );
   });
 
-  it("pays $400 Tier 2 on a non-port Pixel 10 Ultimate", () => {
+  it("pays $800 on Pixel 10 Pro Ultimate upgrade Tier 1", () => {
     const result = runEngine(
       ctx({
+        asOf: "2026-07-30",
+        txnType: "upgrade",
+        portIn: false,
+        devices: [traded("pixel-10-pro", "pixel-9-pro")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-google-1000")
+        ?.value.amountOff,
+    ).toBe(800);
+  });
+
+  it("pays $800 Tier 1 on Pixel 10 Ultimate (no upgrade split)", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        devices: [traded("pixel-10", "pixel-9")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-google-1000")
+        ?.value.amountOff,
+    ).toBe(800);
+  });
+
+  it("pays $400 Tier 2 on a Pixel 10 Ultimate upgrade", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        txnType: "upgrade",
         portIn: false,
         devices: [traded("pixel-10", "galaxy-a10")],
       }),
     );
     const trade = result.eligible.find(
-      (e) => e.promo.id === "tiered-trade-android-1000",
+      (e) => e.promo.id === "tiered-trade-google-1000",
     );
     expect(trade?.value.amountOff).toBe(400);
+  });
+
+  it("pays $500 Tier 2 on a new-line Pixel 10 Ultimate", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        portIn: false,
+        devices: [traded("pixel-10", "galaxy-a10")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-google-1000")
+        ?.value.amountOff,
+    ).toBe(500);
+  });
+
+  it("treats Galaxy S21 as Tier 2 on the Google $1,000 list", () => {
+    expect(resolveTradeTier("galaxy-s21", "tiered-1000-google")).toBe(2);
+    expect(resolveTradeTier("galaxy-s21-fe", "tiered-1000-google")).toBe(1);
+    expect(resolveTradeTier("galaxy-s26", "tiered-1000-google")).toBe(1);
+  });
+
+  it("pays $800 Tier 1 on Moto Razr Ultimate (OST 409413)", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        devices: [traded("moto-razr-2026", "pixel-9")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-moto-800")
+        ?.value.amountOff,
+    ).toBe(800);
+  });
+
+  it("pays $360 on Moto Razr Welcome upgrade Tier 1", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        planTier: "welcome",
+        txnType: "upgrade",
+        portIn: false,
+        devices: [traded("moto-razr-2026", "pixel-9")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-moto-800")
+        ?.value.amountOff,
+    ).toBe(360);
+  });
+
+  it("pays $530 Tier 1 on Moto Edge Plus", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        planTier: "plus",
+        devices: [traded("moto-edge-2026", "galaxy-s24")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-moto-800")
+        ?.value.amountOff,
+    ).toBe(530);
+  });
+
+  it("pays $360 Tier 1 on Orbic Trophy across myPlans", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        planTier: "welcome",
+        devices: [traded("orbic-trophy", "pixel-8")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-moto-800")
+        ?.value.amountOff,
+    ).toBe(360);
+  });
+
+  it("pays $180 Tier 2 on Orbic Trophy Welcome upgrade", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        planTier: "welcome",
+        txnType: "upgrade",
+        portIn: false,
+        devices: [traded("orbic-trophy", "galaxy-a10")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "tiered-trade-moto-800")
+        ?.value.amountOff,
+    ).toBe(180);
   });
 
   it("pays $1,100 Tier 1 on a Z Fold8 upgrade", () => {
@@ -402,6 +578,7 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
   it("pays $650 on a Tab S10+ with Plus", () => {
     const result = runEngine(
       ctx({
+        asOf: "2026-07-30",
         devices: [
           {
             key: "a:galaxy-tab-s10-plus",
@@ -416,6 +593,26 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     );
     expect(trade?.promo.verified).toBe(true);
     expect(trade?.value.amountOff).toBe(650);
+  });
+
+  it("pays $300 / $200 on Apple Watch 11 by plan", () => {
+    const on = (planTier: "ultimate" | "welcome") =>
+      runEngine(
+        ctx({
+          asOf: "2026-07-30",
+          planTier,
+          devices: [
+            {
+              key: "a:watch-s11",
+              deviceId: "watch-s11",
+              trade: { tier: 1 },
+            },
+          ],
+        }),
+      ).eligible.find((e) => e.promo.id === "trade-apple-watch-300")?.value
+        .amountOff;
+    expect(on("ultimate")).toBe(300);
+    expect(on("welcome")).toBe(200);
   });
 
   it("pays $400 on a Watch8 Classic with Plus", () => {
@@ -548,21 +745,29 @@ describe("payouts transcribed from the portal", () => {
       .byDevice.flatMap((d) => d.bestStack)
       .find((item) => item.promo.id === promoId)?.value.amountOff;
 
-  it("pays $1,000 on a 17 Pro on Ultimate and $830 on Plus", () => {
+  it("pays $739.99 on a 17 Pro on Ultimate and $559.99 on Plus (OST 409425)", () => {
     const on = (planTier: QuoteContext["planTier"]) =>
       creditFor(
-        ctx({ planTier, devices: [phone("iphone-17-pro")] }),
-        "no-trade-iphone-0mo",
+        ctx({
+          asOf: "2026-07-30",
+          planTier,
+          devices: [phone("iphone-17-pro")],
+        }),
+        "standalone-iphone-5mo",
       );
-    expect(on("ultimate")).toBe(1000);
-    expect(on("plus")).toBe(830);
+    expect(on("ultimate")).toBe(739.99);
+    expect(on("plus")).toBe(559.99);
   });
 
   it("drops the S25 Edge from $739.99 to $379.99 between Ultimate and Welcome", () => {
     const on = (planTier: QuoteContext["planTier"]) =>
       creditFor(
-        ctx({ planTier, devices: [phone("galaxy-s25-edge")] }),
-        "no-trade-samsung-0mo",
+        ctx({
+          asOf: "2026-07-30",
+          planTier,
+          devices: [phone("galaxy-s25-edge")],
+        }),
+        "standalone-samsung-5mo",
       );
     expect(on("ultimate")).toBe(739.99);
     expect(on("welcome")).toBe(379.99);
@@ -572,11 +777,50 @@ describe("payouts transcribed from the portal", () => {
     for (const planTier of ["ultimate", "plus", "welcome"] as const) {
       expect(
         creditFor(
-          ctx({ planTier, devices: [phone("pixel-10-pro")] }),
-          "flash-sale-google-0mo",
+          ctx({
+            asOf: "2026-07-30",
+            planTier,
+            devices: [phone("pixel-10-pro")],
+          }),
+          "standalone-pixel-0mo",
         ),
       ).toBe(1000);
     }
+  });
+
+  it("pays $619.99 / $439.99 / $259.99 on Pixel 10 by plan", () => {
+    const on = (planTier: QuoteContext["planTier"]) =>
+      creditFor(
+        ctx({
+          asOf: "2026-07-30",
+          planTier,
+          devices: [phone("pixel-10")],
+        }),
+        "standalone-pixel-0mo",
+      );
+    expect(on("ultimate")).toBe(619.99);
+    expect(on("plus")).toBe(439.99);
+    expect(on("welcome")).toBe(259.99);
+  });
+
+  it("pays $280 on Moto G 2026 and $500 on Pixel 9a (select 5G)", () => {
+    expect(
+      runEngine(
+        ctx({
+          asOf: "2026-07-30",
+          devices: [phone("moto-g-2026")],
+        }),
+      ).eligible.find((e) => e.promo.id === "select-5g-0mo")?.value.amountOff,
+    ).toBe(280);
+    expect(
+      runEngine(
+        ctx({
+          asOf: "2026-07-30",
+          planTier: "welcome",
+          devices: [phone("pixel-9a")],
+        }),
+      ).eligible.find((e) => e.promo.id === "select-5g-0mo")?.value.amountOff,
+    ).toBe(500);
   });
 
   it("pays $250 on Welcome for every Watch8 trade-in promo device", () => {
@@ -603,6 +847,7 @@ describe("payouts transcribed from the portal", () => {
     // consume the trade. Taking the obvious offer costs $180.
     const result = runEngine(
       ctx({
+        asOf: "2026-07-30",
         planTier: "welcome",
         devices: [
           phone("galaxy-s26"),
@@ -610,10 +855,10 @@ describe("payouts transcribed from the portal", () => {
         ],
       }),
     );
-    expect(stackIds(result)).toContain("no-trade-samsung-0mo");
+    expect(stackIds(result)).toContain("standalone-samsung-5mo");
     expect(stackIds(result)).toContain("bmsm-samsung-attach-0mo");
     expect(stackIds(result)).not.toContain("trade-android-watch-450");
-    expect(result.total).toBe(900 + 430);
+    expect(result.total).toBe(359.99 + 430);
   });
 });
 
@@ -629,6 +874,44 @@ describe("the Simplicity standalone offer", () => {
     const result = runEngine(ctx({ planTier: "simplicity", devices: [fold] }));
     expect(stackIds(result)).toContain("fold8-simplicity-460");
     expect(result.total).toBe(460);
+  });
+
+  it("pays $340 on S24 Ultra Simplicity flash sale", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        planTier: "simplicity",
+        devices: [phone("galaxy-s24-ultra")],
+      }),
+    );
+    expect(stackIds(result)).toContain("flash-sale-simplicity-s24-340");
+    expect(result.total).toBe(340);
+  });
+
+  it("pays $180 on S24 Simplicity flash sale", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        planTier: "simplicity",
+        devices: [phone("galaxy-s24")],
+      }),
+    );
+    expect(
+      result.eligible.find((e) => e.promo.id === "flash-sale-simplicity-s24-340")
+        ?.value.amountOff,
+    ).toBe(180);
+  });
+
+  it("pays $284 on S25 Edge Simplicity flash sale", () => {
+    const result = runEngine(
+      ctx({
+        asOf: "2026-07-30",
+        planTier: "simplicity",
+        devices: [phone("galaxy-s25-edge")],
+      }),
+    );
+    expect(stackIds(result)).toContain("flash-sale-simplicity-s25-edge-284");
+    expect(result.total).toBe(284);
   });
 });
 

@@ -8,7 +8,7 @@ import {
   TextField,
   Toggle,
 } from "@/components/ui";
-import { CARRIERS } from "@/config/pricing";
+import { CARRIERS, type AccountPlanKind } from "@/config/pricing";
 import type { TxnType } from "@/lib/engine/types";
 import type { StepProps } from "@/lib/quote/stepProps";
 
@@ -35,7 +35,34 @@ const TXN_OPTIONS: { id: TxnType; title: string; detail: string }[] = [
   },
 ];
 
+const ACCOUNT_PLAN_OPTIONS: {
+  id: AccountPlanKind;
+  title: string;
+  detail: string;
+}[] = [
+  {
+    id: "myplan",
+    title: "Already on myPlan",
+    detail: "Unlimited Welcome / Plus / Ultimate — $10 AutoPay is in the rate.",
+  },
+  {
+    id: "grandfathered",
+    title: "Grandfathered plan",
+    detail:
+      "5G Start, Do More, Play More, Get More, Line Access, etc. Moving to myPlan is $5 AutoPay, not $10.",
+  },
+  {
+    id: "unknown",
+    title: "Unknown / not sure",
+    detail:
+      "Treat like grandfathered for AutoPay. Many trade offers need myPlan — confirm before promising.",
+  },
+];
+
 export default function WhoStep({ state, dispatch }: StepProps) {
+  const existingAccount =
+    state.txnType === "aal" || state.txnType === "upgrade";
+
   return (
     <div className="grid gap-3">
       <StepHeading title="Who is this for?" />
@@ -49,6 +76,25 @@ export default function WhoStep({ state, dispatch }: StepProps) {
           detail={option.detail}
         />
       ))}
+
+      {existingAccount && (
+        <div className="mt-2 grid gap-3">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted">
+            What plan are they on today?
+          </p>
+          {ACCOUNT_PLAN_OPTIONS.map((option) => (
+            <Choice
+              key={option.id}
+              selected={state.accountPlan === option.id}
+              onClick={() =>
+                dispatch({ type: "set", patch: { accountPlan: option.id } })
+              }
+              title={option.title}
+              detail={option.detail}
+            />
+          ))}
+        </div>
+      )}
 
       <div className="mt-4 grid gap-3">
         <Stepper

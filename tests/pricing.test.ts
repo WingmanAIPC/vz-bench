@@ -11,6 +11,7 @@ import {
   mixedPlanPrice,
   myPlanAccountDiscountAmount,
   myPlanAccountDiscountAvailable,
+  myPlanAutopayShortfallPerLine,
   planPrice,
   priceConnectedDevices,
   simplicityDeviceTier,
@@ -226,6 +227,72 @@ describe("myPlan Those Who Serve / Student account discounts", () => {
       patch: { lines: 3 },
     });
     expect(grown.myPlanDiscount).toBe("none");
+  });
+});
+
+describe("myPlan AutoPay existing switch", () => {
+  it("charges $5 shortfall per line when switching from grandfathered", () => {
+    expect(
+      myPlanAutopayShortfallPerLine("upgrade", "grandfathered", "myplan"),
+    ).toBe(5);
+    expect(
+      myPlanAutopayShortfallPerLine("aal", "unknown", "myplan"),
+    ).toBe(5);
+  });
+
+  it("skips shortfall when already on myPlan or not an existing-account txn", () => {
+    expect(myPlanAutopayShortfallPerLine("upgrade", "myplan", "myplan")).toBe(
+      0,
+    );
+    expect(
+      myPlanAutopayShortfallPerLine("new-account", "grandfathered", "myplan"),
+    ).toBe(0);
+    expect(
+      myPlanAutopayShortfallPerLine("upgrade", "grandfathered", "simplicity"),
+    ).toBe(0);
+  });
+
+  it("adds shortfall to the Verizon bill on upgrade from grandfathered", () => {
+    const math = computeQuote(
+      {
+        ...INITIAL_STATE,
+        txnType: "upgrade",
+        accountPlan: "grandfathered",
+        lines: 2,
+        linePlans: ["plus", "plus"],
+        planTier: "plus",
+      },
+      {
+        byDevice: [],
+        eligible: [],
+        blocked: [],
+        nearMisses: [],
+        pending: [],
+        total: 0,
+        upTo: 0,
+      },
+    );
+    // 2×$70 = $140 worksheet; +$5×2 AutoPay shortfall
+    expect(math.planTotal).toBe(140);
+    expect(math.autopayShortfallMonthly).toBe(10);
+    expect(math.verizonMonthlyTotal).toBe(150);
+    expect(
+      math.caveats.some((c) => c.includes("grandfathered or unknown")),
+    ).toBe(true);
+  });
+
+  it("resets accountPlan when switching to new-account", () => {
+    const existing = quoteReducer(INITIAL_STATE, {
+      type: "set",
+      patch: { txnType: "upgrade", accountPlan: "grandfathered" },
+    });
+    expect(existing.accountPlan).toBe("grandfathered");
+
+    const fresh = quoteReducer(existing, {
+      type: "set",
+      patch: { txnType: "new-account" },
+    });
+    expect(fresh.accountPlan).toBe("myplan");
   });
 });
 

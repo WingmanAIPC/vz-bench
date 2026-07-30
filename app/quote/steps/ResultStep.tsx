@@ -146,6 +146,16 @@ export default function ResultStep({
           </Row>
         )}
 
+        {math.autopayShortfallMonthly > 0 && (
+          <Row
+            label="AutoPay (existing switch)"
+            value={money(math.autopayShortfallMonthly)}
+          >
+            Worksheet rates assume $10/line; grandfathered switch is $5 — adding
+            the difference
+          </Row>
+        )}
+
         {state.perks.length > 0 && (
           <Row label="Perks" value={money(math.perksTotal)}>
             {PERKS.filter((p) => state.perks.includes(p.id))
@@ -535,6 +545,12 @@ function buildTape(
           ? "Student discount"
           : "Those Who Serve"
       }: −${money(math.myPlanDiscountMonthly)}/mo`,
+    );
+  }
+
+  if (math.autopayShortfallMonthly > 0) {
+    lines.push(
+      `  AutoPay (existing switch): +${money(math.autopayShortfallMonthly)}/mo ($5 vs $10 worksheet)`,
     );
   }
 

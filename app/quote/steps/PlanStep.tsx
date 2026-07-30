@@ -161,6 +161,18 @@ export default function PlanStep({ state, dispatch, asOf }: StepProps) {
         hint={`Smartphone plan for ${state.lines} line${state.lines > 1 ? "s" : ""}. Mix myPlans by line count, or pick Simplicity for the whole account.`}
       />
 
+      {existingAccount &&
+        !isSimplicity &&
+        (state.accountPlan === "grandfathered" ||
+          state.accountPlan === "unknown") && (
+          <Callout tone="warn" title="Grandfathered AutoPay">
+            Switching from a grandfathered / unknown plan: AutoPay is $5/line
+            (not the $10 in worksheet rates). Confirm promo eligibility — many
+            trade offers need myPlan already, and trade-in can be lower by
+            condition.
+          </Callout>
+        )}
+
       <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1">
         <button
           type="button"
