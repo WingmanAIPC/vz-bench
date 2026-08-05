@@ -168,3 +168,22 @@ export function IconRebate({ className = "h-4 w-4" }: { className?: string }) {
     </svg>
   );
 }
+
+export function IconSmartPromo({ className = "h-6 w-6" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M12 3.5 13.8 8.7 19 9.2l-3.9 3.4 1.2 5.2L12 15.4l-4.3 2.4 1.2-5.2L5 9.2l5.2-.5L12 3.5Z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M18.5 4v3M20 5.5h-3"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

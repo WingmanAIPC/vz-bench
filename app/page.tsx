@@ -5,6 +5,7 @@ import {
   IconPromo,
   IconQuote,
   IconSettings,
+  IconSmartPromo,
 } from "@/components/NavIcons";
 import { PROMOS } from "@/data/promos";
 import { currentRep } from "@/lib/auth/server";
@@ -49,6 +50,12 @@ export default async function HomePage() {
           title="Start a quote"
           icon={<IconQuote />}
           primary
+        />
+        <NavCard
+          href="/smart-promo"
+          title="Smart Promo Quote"
+          detail="Best pitches by scenario — study what wins."
+          icon={<IconSmartPromo />}
         />
         <NavCard
           href="/promos"

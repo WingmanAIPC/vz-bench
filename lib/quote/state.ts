@@ -170,7 +170,19 @@ export type QuoteAction =
   | { type: "toggleNote"; id: string }
   | { type: "toggleAppliedPromo"; deviceKey: string; promoId: string }
   | { type: "applyNearMiss"; miss: NearMiss }
+  | { type: "seedFromPitch"; state: QuoteState }
   | { type: "reset" };
+
+/** Drop applied keys whose device is no longer on the order. */
+export function pruneAppliedPromos(state: QuoteState): QuoteState {
+  const deviceKeys = new Set(state.devices.map((d) => d.key));
+  const filtered = state.appliedPromos.filter((key) => {
+    const devicePart = key.split("::")[0];
+    return devicePart ? deviceKeys.has(devicePart) : false;
+  });
+  if (filtered.length === state.appliedPromos.length) return state;
+  return { ...state, appliedPromos: filtered };
+}
 
 export function isPlaceholderDevice(deviceId: string): boolean {
   return (
@@ -602,6 +614,15 @@ export function quoteReducer(state: QuoteState, action: QuoteAction): QuoteState
 
     case "applyNearMiss":
       return applyNearMissFix(state, action.miss);
+
+    case "seedFromPitch": {
+      const planFields = normalizePlanFields(action.state, {});
+      let next: QuoteState = { ...action.state, ...planFields };
+      if (next.txnType === "new-account" || next.txnType === "pre-to-post") {
+        next = { ...next, accountPlan: "myplan" };
+      }
+      return pruneAppliedPromos(next);
+    }
 
     case "reset":
       return INITIAL_STATE;
