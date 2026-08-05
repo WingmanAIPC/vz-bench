@@ -448,6 +448,31 @@ function MembershipCompare({ state, dispatch, math }: SectionProps) {
 }
 
 function HomeInternet({ state, dispatch, math }: SectionProps) {
+  // #region agent log
+  fetch("http://127.0.0.1:7277/ingest/ec6682ef-deb6-4df9-8409-ba3d8fd018d3", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Debug-Session-Id": "c87c26",
+    },
+    body: JSON.stringify({
+      sessionId: "c87c26",
+      runId: "post-fix",
+      hypothesisId: "A",
+      location: "AddonsStep.tsx:HomeInternet",
+      message: "MOBILE_HOME_DISCOUNT resolved at runtime",
+      data: {
+        mobileHomeDiscount: MOBILE_HOME_DISCOUNT,
+        nonBundleDiffs: HOME_INTERNET.filter((p) => !p.isBundle).map((p) => ({
+          id: p.id,
+          diff: p.standalone - p.withMobile,
+        })),
+      },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
+
   return (
     <section>
       <div className="mb-2 flex items-baseline justify-between">

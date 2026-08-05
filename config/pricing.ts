@@ -384,9 +384,12 @@ export interface HomeInternetPlan {
 }
 
 /**
- * Optional on a quote, but the mobile+home discount is $15/mo on every tier —
- * more than most perks — so it is worth putting in front of the rep.
+ * Optional on a quote, but the mobile+home discount is $15/mo on every
+ * non-bundle tier — more than most perks — so it is worth putting in front of
+ * the rep. Verizon One is a separate bundle price, not this discount.
  */
+export const MOBILE_HOME_DISCOUNT = 15;
+
 export const VERIZON_ONE_ID = "verizon-one";
 
 export const HOME_INTERNET: HomeInternetPlan[] = [
