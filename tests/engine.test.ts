@@ -290,9 +290,9 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     trade: { deviceId: tradeDeviceId },
   });
 
-  it("pays a Galaxy S21 FE as Tier 1 on the $830 Apple offer", () => {
+  it("pays a Galaxy S23 as Tier 1 on the $830 Apple offer", () => {
     const result = runEngine(
-      ctx({ devices: [traded("iphone-17-pro", "galaxy-s21-fe")] }),
+      ctx({ devices: [traded("iphone-17-pro", "galaxy-s23")] }),
     );
     const trade = result.eligible.find(
       (e) => e.promo.id === "tiered-trade-apple-830",
@@ -300,10 +300,12 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     expect(trade?.value.amountOff).toBe(830);
   });
 
-  it("drops a Galaxy S21 flagship to Tier 2 on the $830 Apple offer", () => {
-    // OST 409421 Tier 1 starts at S21 FE — S21 / S21+ / Ultra are Tier 2.
+  it("drops S21 / S21 FE / S22 to Tier 2 on the current lists", () => {
+    // Portal 8/12–9/30: Samsung Tier 1 starts at S23.
     expect(resolveTradeTier("galaxy-s21", "tiered-830-iphone")).toBe(2);
-    expect(resolveTradeTier("galaxy-s21-fe", "tiered-830-iphone")).toBe(1);
+    expect(resolveTradeTier("galaxy-s21-fe", "tiered-830-iphone")).toBe(2);
+    expect(resolveTradeTier("galaxy-s22", "tiered-830-iphone")).toBe(2);
+    expect(resolveTradeTier("galaxy-s23", "tiered-830-iphone")).toBe(1);
     expect(resolveTradeTier("galaxy-s21", "tiered-1100-samsung")).toBe(2);
   });
 
@@ -453,7 +455,8 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
 
   it("treats Galaxy S21 as Tier 2 on the Google $1,000 list", () => {
     expect(resolveTradeTier("galaxy-s21", "tiered-1000-google")).toBe(2);
-    expect(resolveTradeTier("galaxy-s21-fe", "tiered-1000-google")).toBe(1);
+    expect(resolveTradeTier("galaxy-s21-fe", "tiered-1000-google")).toBe(2);
+    expect(resolveTradeTier("galaxy-s23", "tiered-1000-google")).toBe(1);
     expect(resolveTradeTier("galaxy-s26", "tiered-1000-google")).toBe(1);
   });
 
@@ -634,10 +637,35 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
     expect(trade?.value.amountOff).toBe(400);
   });
 
-  it("pays an S21 FE as Tier 1 everywhere, unlike the S21", () => {
+  it("pays an S23 as Tier 1 on every list, unlike the S21 FE", () => {
     for (const list of Object.keys(TIER1_LISTS)) {
-      expect(resolveTradeTier("galaxy-s21-fe", list)).toBe(1);
+      expect(resolveTradeTier("galaxy-s23", list)).toBe(1);
     }
+    expect(resolveTradeTier("galaxy-s21-fe", "tiered-1000-android")).toBe(1);
+    expect(resolveTradeTier("galaxy-s21-fe", "tiered-830-iphone")).toBe(2);
+  });
+
+  it("applies the 8/12–9/30 Tier 1 cut on live lists", () => {
+    const live = [
+      "tiered-830-iphone",
+      "tiered-1000-google",
+      "tiered-800-moto",
+      "tiered-1100-samsung",
+    ];
+    for (const list of live) {
+      expect(resolveTradeTier("iphone-14", list)).toBe(1);
+      expect(resolveTradeTier("iphone-13", list)).toBe(2);
+      expect(resolveTradeTier("galaxy-z-fold8", list)).toBe(1);
+      expect(resolveTradeTier("galaxy-z-fold8-ultra", list)).toBe(1);
+      expect(resolveTradeTier("galaxy-z-flip4", list)).toBe(2);
+      expect(resolveTradeTier("pixel-7a", list)).toBe(1);
+      expect(resolveTradeTier("pixel-7", list)).toBe(2);
+      expect(resolveTradeTier("moto-razr-2023", list)).toBe(1);
+      expect(resolveTradeTier("moto-razr-2022", list)).toBe(2);
+      expect(resolveTradeTier("surface-duo-2", list)).toBe(2);
+    }
+    expect(resolveTradeTier("iphone-13", "tiered-1000-android")).toBe(1);
+    expect(resolveTradeTier("galaxy-z-fold8", "tiered-1000-android")).toBe(2);
   });
 
   it("treats an unrecognised handset as Tier 2 rather than rejecting it", () => {

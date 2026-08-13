@@ -12,18 +12,16 @@ export interface TradeDevice {
 }
 
 /**
- * Tier is a property of the *pair*, not of the phone. A Galaxy S21 is Tier 1 on
- * the $830 iPhone offer and Tier 2 on the $1100 Samsung offer — a $550 swing on
- * the same handset. So the lists below are composed from named groups rather
- * than written out per offer, which makes the differences between offers the
- * only thing you have to read during the weekly reconcile.
+ * Tier is a property of the *pair*, not of the phone. Live offers share the
+ * 8/12–9/30 portal matrix. The ended $1,000 Android list is frozen as of 7/29
+ * so a quote from that window still resolves the same way.
+ *
+ * Groups are split at the 8/12 cut so the weekly reconcile only has to read
+ * what dropped or landed.
  */
 
-const APPLE_13_PLUS = [
-  "iphone-13",
-  "iphone-13-mini",
-  "iphone-13-pro",
-  "iphone-13-pro-max",
+/** iPhone 14 and newer. Current Tier 1 floor. */
+const APPLE_14_PLUS = [
   "iphone-14",
   "iphone-14-plus",
   "iphone-14-pro",
@@ -40,15 +38,20 @@ const APPLE_13_PLUS = [
   "iphone-17",
   "iphone-17-pro",
   "iphone-17-pro-max",
-  "iphone-17e",
   "iphone-air",
+  "iphone-17e",
 ];
 
-/** S22 and newer. Present on every tiered-trade list. */
-const GALAXY_S22_PLUS = [
-  "galaxy-s22",
-  "galaxy-s22-plus",
-  "galaxy-s22-ultra",
+/** Dropped 8/12. Frozen $1,000 Android list still takes them. */
+const APPLE_13 = [
+  "iphone-13",
+  "iphone-13-mini",
+  "iphone-13-pro",
+  "iphone-13-pro-max",
+];
+
+/** S23 through S25 FE. Current Samsung S-series floor. */
+const GALAXY_S23_PLUS = [
   "galaxy-s23",
   "galaxy-s23-plus",
   "galaxy-s23-fe",
@@ -65,15 +68,13 @@ const GALAXY_S22_PLUS = [
   "galaxy-s25-fe",
 ];
 
-/** Dropped from the $1100 Samsung list, which starts at the S21 FE. */
-const GALAXY_S21_FLAGSHIPS = ["galaxy-s21", "galaxy-s21-plus", "galaxy-s21-ultra"];
-
-/** Only the $1100 Samsung offer takes the current generation in trade. */
 const GALAXY_S26 = ["galaxy-s26", "galaxy-s26-plus", "galaxy-s26-ultra"];
 
-const GALAXY_FOLDABLES_4_PLUS = [
-  "galaxy-z-flip4",
-  "galaxy-z-fold4",
+/** Dropped 8/12. Frozen $1,000 Android list still takes them. */
+const GALAXY_S22 = ["galaxy-s22", "galaxy-s22-plus", "galaxy-s22-ultra"];
+const GALAXY_S21_FLAGSHIPS = ["galaxy-s21", "galaxy-s21-plus", "galaxy-s21-ultra"];
+
+const GALAXY_FOLDABLES_5_TO_7 = [
   "galaxy-z-flip5",
   "galaxy-z-fold5",
   "galaxy-z-flip6",
@@ -83,15 +84,15 @@ const GALAXY_FOLDABLES_4_PLUS = [
   "galaxy-z-fold7",
 ];
 
-/** The $1000 Android offer is the only one that will not take a 3-series fold. */
-const GALAXY_FOLDABLES_3 = ["galaxy-z-flip3", "galaxy-z-fold3"];
+/** Landed 8/12. Flip8 is not on the portal matrix. */
+const GALAXY_FOLDABLES_8 = ["galaxy-z-fold8", "galaxy-z-fold8-ultra"];
 
-const PIXEL_6_PLUS = [
+/** Dropped 8/12. Frozen $1,000 Android list still takes them. */
+const GALAXY_FOLDABLES_4 = ["galaxy-z-flip4", "galaxy-z-fold4"];
+
+const PIXEL_TIER1 = [
   "pixel-6",
-  "pixel-6a",
   "pixel-6-pro",
-  "pixel-7",
-  "pixel-7-pro",
   "pixel-7a",
   "pixel-fold",
   "pixel-8",
@@ -109,22 +110,40 @@ const PIXEL_6_PLUS = [
   "pixel-10a",
 ];
 
-const RAZRS = [
-  "moto-razr",
-  "moto-razr-5g",
-  "moto-razr-plus-5g",
-  "moto-razr-2022",
+/** Dropped 8/12. Frozen $1,000 Android list still takes them. */
+const PIXEL_DROPPED_8_12 = ["pixel-6a", "pixel-7", "pixel-7-pro"];
+
+const RAZRS_2023_PLUS = [
   "moto-razr-2023",
   "moto-razr-2024",
   "moto-razr-plus-2024",
   "moto-razr-2025",
+  "moto-razr-2026",
+  "moto-razr-2025-fifa",
   "moto-razr-plus-2025",
   "moto-razr-ultra-2025",
-  "moto-razr-2025-fifa",
-  "moto-razr-2026",
+];
+
+/** Dropped 8/12. Frozen $1,000 Android list still takes them. */
+const RAZRS_PRE_2023 = [
+  "moto-razr",
+  "moto-razr-5g",
+  "moto-razr-plus-5g",
+  "moto-razr-2022",
 ];
 
 const SURFACE = ["surface-duo-2"];
+
+/** Portal Phone Trade-ins matrix, 8/12–9/30. Shared by every live tiered trade. */
+const TIER1_8_12 = [
+  ...APPLE_14_PLUS,
+  ...GALAXY_S23_PLUS,
+  ...GALAXY_S26,
+  ...GALAXY_FOLDABLES_5_TO_7,
+  ...GALAXY_FOLDABLES_8,
+  ...PIXEL_TIER1,
+  ...RAZRS_2023_PLUS,
+];
 
 /**
  * Tier 1 lists, keyed by the id used in `Promo.requires.tier1List`.
@@ -134,65 +153,34 @@ const SURFACE = ["surface-duo-2"];
  * smartphone to be ineligible outright.
  */
 export const TIER1_LISTS: Record<string, string[]> = {
-  /** OST 409421 — Tiered Trade: up to $830 off select iPhones (7/30–8/11). */
-  "tiered-830-iphone": [
-    ...APPLE_13_PLUS,
-    "galaxy-s21-fe",
-    ...GALAXY_S22_PLUS,
-    ...GALAXY_S26,
-    ...GALAXY_FOLDABLES_4_PLUS,
-    ...PIXEL_6_PLUS,
-    ...RAZRS,
-    ...SURFACE,
-  ],
+  /** OST 409421 — Tiered Trade: up to $830 off select iPhones. */
+  "tiered-830-iphone": TIER1_8_12,
 
   /** OST 408433 — Tiered Trade: up to $1000 off select Androids (ended 7/29). */
   "tiered-1000-android": [
-    ...APPLE_13_PLUS,
+    ...APPLE_13,
+    ...APPLE_14_PLUS,
     ...GALAXY_S21_FLAGSHIPS,
     "galaxy-s21-fe",
-    ...GALAXY_S22_PLUS,
-    ...GALAXY_FOLDABLES_4_PLUS,
-    ...PIXEL_6_PLUS,
-    ...RAZRS,
+    ...GALAXY_S22,
+    ...GALAXY_S23_PLUS,
+    ...GALAXY_FOLDABLES_4,
+    ...GALAXY_FOLDABLES_5_TO_7,
+    ...PIXEL_DROPPED_8_12,
+    ...PIXEL_TIER1,
+    ...RAZRS_PRE_2023,
+    ...RAZRS_2023_PLUS,
     ...SURFACE,
   ],
 
-  /** OST 409413 — Tiered Trade: up to $1000 off select Google smartphones (7/30–8/11). */
-  "tiered-1000-google": [
-    ...APPLE_13_PLUS,
-    "galaxy-s21-fe",
-    ...GALAXY_S22_PLUS,
-    ...GALAXY_S26,
-    ...GALAXY_FOLDABLES_4_PLUS,
-    ...PIXEL_6_PLUS,
-    ...RAZRS,
-    ...SURFACE,
-  ],
+  /** OST 409413 — Tiered Trade: up to $1000 off select Google smartphones. */
+  "tiered-1000-google": TIER1_8_12,
 
-  /** OST 409413 — Tiered Trade: up to $800 off select Moto/Orbic smartphones (7/30–8/11). */
-  "tiered-800-moto": [
-    ...APPLE_13_PLUS,
-    "galaxy-s21-fe",
-    ...GALAXY_S22_PLUS,
-    ...GALAXY_S26,
-    ...GALAXY_FOLDABLES_4_PLUS,
-    ...PIXEL_6_PLUS,
-    ...RAZRS,
-    ...SURFACE,
-  ],
+  /** OST 409413 — Tiered Trade: up to $800 off select Moto/Orbic smartphones. */
+  "tiered-800-moto": TIER1_8_12,
 
-  /** OST 409411 — Tiered Trade: up to $1100 off select Samsung smartphones (7/30–8/11). */
-  "tiered-1100-samsung": [
-    ...APPLE_13_PLUS,
-    "galaxy-s21-fe",
-    ...GALAXY_S22_PLUS,
-    ...GALAXY_S26,
-    ...GALAXY_FOLDABLES_4_PLUS,
-    ...PIXEL_6_PLUS,
-    ...RAZRS,
-    ...SURFACE,
-  ],
+  /** OST 409411 — Tiered Trade: up to $1100 off select Samsung smartphones. */
+  "tiered-1100-samsung": TIER1_8_12,
 };
 
 export const TRADE_DEVICES: TradeDevice[] = [
@@ -247,6 +235,8 @@ export const TRADE_DEVICES: TradeDevice[] = [
   { id: "galaxy-s21", name: "Galaxy S21 5G", brand: "samsung" },
 
   // Samsung — foldables
+  { id: "galaxy-z-fold8-ultra", name: "Galaxy Z Fold8 Ultra", brand: "samsung" },
+  { id: "galaxy-z-fold8", name: "Galaxy Z Fold8", brand: "samsung" },
   { id: "galaxy-z-fold7", name: "Galaxy Z Fold7", brand: "samsung" },
   { id: "galaxy-z-flip7-fe", name: "Galaxy Z Flip7 FE", brand: "samsung" },
   { id: "galaxy-z-flip7", name: "Galaxy Z Flip7", brand: "samsung" },
@@ -328,10 +318,9 @@ export const TIER1_LIST_LABELS: Record<string, string> = {
 };
 
 /**
- * How each offer tiers this handset. Worth showing even when it is uniform,
- * because the split cases are invisible otherwise: a Galaxy S21 is Tier 1 on
- * two offers and Tier 2 on the third, and no rep is going to catch that from
- * three near-identical lists in the OST.
+ * How each offer tiers this handset. Worth showing even when live lists match,
+ * because the split cases are invisible otherwise: an S21 FE is Tier 1 on the
+ * ended $1,000 Android list and Tier 2 on every live offer.
  */
 export function tradeTierSummary(tradeDeviceId: string): {
   tier1: string[];
