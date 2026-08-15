@@ -41,8 +41,10 @@ export interface PromoView {
   channels: Channel[];
   group: PromoGroup;
   endingSoon: boolean;
+  effectiveFrom?: string;
   effectiveThrough?: string;
   expired: boolean;
+  notYetActive: boolean;
   verified: boolean;
   valuesPending: boolean;
   source?: string;
@@ -59,6 +61,9 @@ export function toPromoView(promo: Promo, asOf: string): PromoView {
   const expired = Boolean(
     promo.effectiveThrough && promo.effectiveThrough < asOf,
   );
+  const notYetActive = Boolean(
+    promo.effectiveFrom && asOf < promo.effectiveFrom,
+  );
 
   const view: PromoView = {
     id: promo.id,
@@ -68,8 +73,10 @@ export function toPromoView(promo: Promo, asOf: string): PromoView {
     channels: promo.channels,
     group: promo.category,
     endingSoon: promo.endingSoon,
+    effectiveFrom: promo.effectiveFrom,
     effectiveThrough: promo.effectiveThrough,
     expired,
+    notYetActive,
     verified: promo.verified,
     valuesPending: Boolean(promo.valuesPending),
     source: promo.source,

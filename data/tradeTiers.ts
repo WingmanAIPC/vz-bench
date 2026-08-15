@@ -108,6 +108,31 @@ const PIXEL_TIER1 = [
   "pixel-10-pro-fold",
   "pixel-10-pro-xl",
   "pixel-10a",
+  "pixel-11",
+  "pixel-11-pro",
+  "pixel-11-pro-xl",
+  "pixel-11-pro-fold",
+];
+
+/** Pixel 8 series or newer — N-3 floor for Pixel 11 upgrade $900 trade. */
+const PIXEL_8_PLUS = [
+  "pixel-8",
+  "pixel-8-pro",
+  "pixel-8a",
+  "pixel-9",
+  "pixel-9-pro",
+  "pixel-9-pro-fold",
+  "pixel-9-pro-xl",
+  "pixel-9a",
+  "pixel-10",
+  "pixel-10-pro",
+  "pixel-10-pro-fold",
+  "pixel-10-pro-xl",
+  "pixel-10a",
+  "pixel-11",
+  "pixel-11-pro",
+  "pixel-11-pro-xl",
+  "pixel-11-pro-fold",
 ];
 
 /** Dropped 8/12. Frozen $1,000 Android list still takes them. */
@@ -181,6 +206,9 @@ export const TIER1_LISTS: Record<string, string[]> = {
 
   /** OST 409411 — Tiered Trade: up to $1100 off select Samsung smartphones. */
   "tiered-1100-samsung": TIER1_8_12,
+
+  /** OST 410072 — Tiered Trade: up to $900 off Pixel 11 Series (upgrades). */
+  "tiered-900-pixel11": PIXEL_8_PLUS,
 };
 
 export const TRADE_DEVICES: TradeDevice[] = [
@@ -250,6 +278,10 @@ export const TRADE_DEVICES: TradeDevice[] = [
   { id: "galaxy-z-flip3", name: "Galaxy Z Flip3 5G", brand: "samsung" },
 
   // Google
+  { id: "pixel-11-pro-xl", name: "Pixel 11 Pro XL", brand: "google" },
+  { id: "pixel-11-pro-fold", name: "Pixel 11 Pro Fold", brand: "google" },
+  { id: "pixel-11-pro", name: "Pixel 11 Pro", brand: "google" },
+  { id: "pixel-11", name: "Pixel 11", brand: "google" },
   { id: "pixel-10-pro-xl", name: "Pixel 10 Pro XL", brand: "google" },
   { id: "pixel-10-pro-fold", name: "Pixel 10 Pro Fold", brand: "google" },
   { id: "pixel-10-pro", name: "Pixel 10 Pro", brand: "google" },
@@ -315,6 +347,7 @@ export const TIER1_LIST_LABELS: Record<string, string> = {
   "tiered-1000-google": "$1,000 Google",
   "tiered-800-moto": "$800 Moto/Orbic",
   "tiered-1100-samsung": "$1,100 Samsung",
+  "tiered-900-pixel11": "$900 Pixel 11 upgrade",
 };
 
 /**

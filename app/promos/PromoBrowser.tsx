@@ -43,7 +43,7 @@ export default function PromoBrowser({
     const needle = query.trim().toLowerCase();
     return promos.filter((promo) => {
       if (!promo.channels.includes(channel)) return false;
-      if (promo.expired && !showExpired) return false;
+      if ((promo.expired || promo.notYetActive) && !showExpired) return false;
       if (endingOnly && !promo.endingSoon) return false;
       if (needle && !promo.search.includes(needle)) return false;
       return true;
@@ -227,6 +227,9 @@ function PromoCard({
               ? ` · Indirect ${promo.indirectOst}`
               : ""}
             {promo.expired && ` · ended ${promo.effectiveThrough}`}
+            {promo.notYetActive &&
+              promo.effectiveFrom &&
+              ` · starts ${promo.effectiveFrom}`}
           </p>
         </div>
         <span

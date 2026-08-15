@@ -55,7 +55,8 @@ export default function SettingsForm({
           Withholding
         </h2>
         <p className="mb-3 text-sm leading-relaxed text-muted">
-          Used by My month to estimate take-home on fulfilled quotes.
+          Used by Home and My month to estimate take-home on hourly wages and
+          fulfilled quotes.
         </p>
 
         <div className="rounded-2xl border border-border bg-surface p-4">

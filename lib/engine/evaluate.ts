@@ -39,6 +39,10 @@ export function evaluatePromo(promo: Promo, ctx: EvalContext): BlockReason[] {
     reasons.push({ kind: "channel", need: promo.channels, got: ctx.channel });
   }
 
+  if (promo.effectiveFrom && ctx.asOf < promo.effectiveFrom) {
+    reasons.push({ kind: "not-yet-active", from: promo.effectiveFrom });
+  }
+
   if (promo.effectiveThrough && promo.effectiveThrough < ctx.asOf) {
     reasons.push({ kind: "expired", through: promo.effectiveThrough });
   }
@@ -153,6 +157,8 @@ export function describeReason(reason: BlockReason): string {
   switch (reason.kind) {
     case "channel":
       return `Not available in ${reason.got === "coreblue" ? "CoreBlue" : "Omni"}`;
+    case "not-yet-active":
+      return `Starts ${reason.from}`;
     case "expired":
       return `Ended ${reason.through}`;
     case "txn-type":

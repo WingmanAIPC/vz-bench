@@ -133,6 +133,7 @@ export function getSmartPitch(
 }
 
 function pitchFor(promo: Promo, asOf: string): SmartPitch | null {
+  if (promo.effectiveFrom && asOf < promo.effectiveFrom) return null;
   if (promo.effectiveThrough && promo.effectiveThrough < asOf) return null;
   const best = bestScenario(promo, asOf);
   if (!best) return null;
@@ -302,7 +303,7 @@ function candidateDevices(promo: Promo): string[] {
       .slice(0, 8)
       .map((d) => d.id);
   }
-  return ["iphone-17-pro", "galaxy-s26-ultra", "pixel-10-pro"].filter(
+  return ["iphone-17-pro", "galaxy-s26-ultra", "pixel-11-pro"].filter(
     (id) => getDevice(id) != null,
   );
 }

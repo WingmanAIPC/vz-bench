@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconQuote } from "@/components/NavIcons";
+import WageCompSplit from "@/components/WageCompSplit";
 import { COMP_RATES_CONFIRMED } from "@/config/comp";
 import { money } from "@/lib/quote/math";
 import {
@@ -36,9 +37,11 @@ function followUpDue(quote: SavedQuote, today: string): boolean {
 export default function MonthView({
   quotes: serverQuotes,
   configured,
+  repId,
 }: {
   quotes: SavedQuote[];
   configured: boolean;
+  repId: string;
 }) {
   const router = useRouter();
   const { settings } = useSettings();
@@ -92,16 +95,19 @@ export default function MonthView({
 
   if (!configured) {
     return (
-      <p className="text-sm leading-relaxed text-muted">
-        Quotes are not connected yet. Complete a quote once Supabase is set up
-        and it will show up here.
-      </p>
+      <div className="grid gap-6">
+        <WageCompSplit repId={repId} commissionTakeHome={0} />
+        <p className="text-sm leading-relaxed text-muted">
+          Quotes are not connected yet. Complete a quote once Supabase is set up
+          and it will show up here.
+        </p>
+      </div>
     );
   }
 
   return (
     <div className="grid gap-6">
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2">
         <SummaryCard
           label="Quotes this month"
           value={String(monthQuotes.length)}
@@ -112,12 +118,9 @@ export default function MonthView({
           value={money(monthPreTax)}
           detail={COMP_RATES_CONFIRMED ? "From fulfilled quotes" : "Rates unconfirmed"}
         />
-        <SummaryCard
-          label="Est. take-home"
-          value={money(monthTakeHome)}
-          detail={`At ${Math.round(settings.withholdingRate * 100)}% withholding`}
-        />
       </section>
+
+      <WageCompSplit repId={repId} commissionTakeHome={monthTakeHome} />
 
       {followUpsDue.length > 0 && (
         <section className="rounded-2xl border-2 border-warn/50 bg-warn/10 p-4 shadow-[0_0_0_1px_rgba(240,180,41,0.12)]">

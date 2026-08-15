@@ -639,8 +639,10 @@ describe("trade tier is a property of the (handset, offer) pair", () => {
 
   it("pays an S23 as Tier 1 on every list, unlike the S21 FE", () => {
     for (const list of Object.keys(TIER1_LISTS)) {
+      if (list === "tiered-900-pixel11") continue;
       expect(resolveTradeTier("galaxy-s23", list)).toBe(1);
     }
+    expect(resolveTradeTier("galaxy-s23", "tiered-900-pixel11")).toBe(2);
     expect(resolveTradeTier("galaxy-s21-fe", "tiered-1000-android")).toBe(1);
     expect(resolveTradeTier("galaxy-s21-fe", "tiered-830-iphone")).toBe(2);
   });

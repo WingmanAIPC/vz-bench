@@ -125,7 +125,7 @@ export interface QuoteContext {
   portIn: boolean;
   newAccount: boolean;
   devices: QuoteDevice[];
-  /** ISO date used to evaluate `effectiveThrough`. */
+  /** ISO date used to evaluate `effectiveFrom` / `effectiveThrough`. */
   asOf: string;
 }
 
@@ -189,6 +189,8 @@ export interface Promo {
   category: PromoCategory;
   channels: Channel[];
   endingSoon: boolean;
+  /** ISO date. Future dates keep the promo in the file but out of results. */
+  effectiveFrom?: string;
   /** ISO date. Past dates keep the promo in the file but out of results. */
   effectiveThrough?: string;
   /** Which page of which guide this came from, for the weekly reconcile. */
@@ -235,6 +237,7 @@ export interface Promo {
 
 export type BlockReason =
   | { kind: "channel"; need: Channel[]; got: Channel }
+  | { kind: "not-yet-active"; from: string }
   | { kind: "expired"; through: string }
   | { kind: "txn-type"; need: TxnType[]; got: TxnType }
   | { kind: "plan-tier"; need: PlanTier[]; got: PlanTier }

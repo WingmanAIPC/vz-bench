@@ -12,7 +12,7 @@ export default async function MonthPage() {
 
   return (
     <AppShell title="My month" back={{ href: "/", label: "Home" }}>
-      <MonthView quotes={quotes} configured={configured} />
+      <MonthView quotes={quotes} configured={configured} repId={rep?.id ?? ""} />
     </AppShell>
   );
 }

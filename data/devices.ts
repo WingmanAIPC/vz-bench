@@ -276,6 +276,38 @@ export const DEVICES: Device[] = [
 
   // Google
   {
+    id: "pixel-11",
+    name: "Pixel 11",
+    brand: "google",
+    kind: "phone",
+    retail: 899.99, // inferred: $5/mo + $719.99 BIC
+    tags: ["android", "pixel"],
+  },
+  {
+    id: "pixel-11-pro",
+    name: "Pixel 11 Pro",
+    brand: "google",
+    kind: "phone",
+    retail: 1099.99, // inferred: $10/mo + $739.99 BIC
+    tags: ["android", "pixel"],
+  },
+  {
+    id: "pixel-11-pro-xl",
+    name: "Pixel 11 Pro XL",
+    brand: "google",
+    kind: "phone",
+    retail: 1299.99, // inferred: $15/mo + $759.99 BIC
+    tags: ["android", "pixel"],
+  },
+  {
+    id: "pixel-11-pro-fold",
+    name: "Pixel 11 Pro Fold",
+    brand: "google",
+    kind: "phone",
+    retail: 1899.99, // inferred: $30/mo + $819.99 BIC
+    tags: ["android", "pixel"],
+  },
+  {
     id: "pixel-10",
     name: "Pixel 10",
     brand: "google",
@@ -594,6 +626,16 @@ export const DEVICES: Device[] = [
     kind: "watch",
     retail: 699.99,
     tags: ["android-watch", "galaxy"],
+  },
+
+  // Pixel Watch — retail inferred from $500 off → $0/mo BMSM
+  {
+    id: "pixel-watch-5",
+    name: "Pixel Watch 5",
+    brand: "google",
+    kind: "watch",
+    retail: 499.99,
+    tags: ["android-watch"],
   },
 ];
 

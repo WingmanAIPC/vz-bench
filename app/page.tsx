@@ -7,21 +7,30 @@ import {
   IconSettings,
   IconSmartPromo,
 } from "@/components/NavIcons";
+import { activeLaunchEvent } from "@/config/launch";
 import { PROMOS } from "@/data/promos";
+import HomePayStrip from "@/app/HomePayStrip";
+import LaunchBanner from "@/app/launch/LaunchBanner";
 import { currentRep } from "@/lib/auth/server";
+import { listQuotes } from "@/lib/quotes/store";
+import { supabaseStatus } from "@/lib/supabase/config";
 
-function endingSoonCount(): number {
-  const today = new Date().toISOString().slice(0, 10);
-  return PROMOS.filter(
-    (p) =>
-      (p.endingSoon || p.effectiveThrough) &&
-      (!p.effectiveThrough || p.effectiveThrough >= today),
-  ).length;
+function endingSoonCount(today: string): number {
+  return PROMOS.filter((p) => {
+    const started = !p.effectiveFrom || p.effectiveFrom <= today;
+    const notEnded = !p.effectiveThrough || p.effectiveThrough >= today;
+    return started && notEnded && (p.endingSoon || p.effectiveThrough);
+  }).length;
 }
 
 export default async function HomePage() {
   const rep = await currentRep();
-  const ending = endingSoonCount();
+  const today = new Date().toISOString().slice(0, 10);
+  const ending = endingSoonCount(today);
+  const launch = activeLaunchEvent(today);
+  const configured = supabaseStatus().kind === "ready";
+  const result = configured && rep ? await listQuotes(rep.id) : null;
+  const quotes = result?.ok ? result.data : [];
 
   return (
     <AppShell title={rep ? `Hey, ${rep.name}` : "Verizon Bench"}>
@@ -43,6 +52,12 @@ export default async function HomePage() {
           </h2>
         </div>
       </section>
+
+      {launch && rep ? (
+        <div className="mb-6">
+          <LaunchBanner quotes={quotes} repId={rep.id} asOf={today} />
+        </div>
+      ) : null}
 
       <div className="grid gap-3">
         <NavCard
@@ -73,19 +88,18 @@ export default async function HomePage() {
         />
       </div>
 
-      <div className="mt-8">
-        <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted">
+      <div className="mt-8 grid gap-3">
+        {rep ? <HomePayStrip quotes={quotes} repId={rep.id} /> : null}
+        <h2 className="mb-0 mt-5 text-xs font-medium uppercase tracking-wider text-muted">
           Your pipeline
         </h2>
-        <div className="grid gap-3">
-          <NavCard
-            href="/month"
-            title="My month"
-            detail="Completed quotes, interaction tracking, estimated take-home."
-            icon={<IconPipeline />}
-            primary
-          />
-        </div>
+        <NavCard
+          href="/month"
+          title="My month"
+          detail="Hourly vs commission take-home, plus your quote pipeline."
+          icon={<IconPipeline />}
+          primary
+        />
       </div>
     </AppShell>
   );

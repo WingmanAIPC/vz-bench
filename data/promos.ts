@@ -21,6 +21,20 @@ const isPort = (ctx: EvalContext) => ctx.portIn;
 const planIndex = (tier: PlanTier): number =>
   tier === "ultimate" ? 0 : tier === "plus" ? 1 : 2;
 
+function pixelWatch5BmsmValue(ctx: EvalContext): PromoValue | null {
+  switch (ctx.device.deviceId) {
+    case "pixel-watch-5":
+      return BIC36(500);
+    case "galaxy-tab-s10-fe":
+    case "galaxy-tab-s10-plus":
+      return BIC36(650);
+    case "galaxy-tab-a11-plus":
+      return BIC36(330);
+    default:
+      return null;
+  }
+}
+
 /**
  * Promos are never deleted. When one lapses, set `effectiveThrough` to a past
  * date and leave the record in place — a customer quoted three weeks ago will
@@ -451,6 +465,7 @@ export const PROMOS: Promo[] = [
         "Not stackable with trade offers or other standalone device offers.",
         "No trade-in required.",
         "Pass-through credit; shows within 2–3 billing cycles. Account must be current.",
+        "Shares Consumer OST 410070 with standalone-pixel-11-5mo (Pixel 11 successor from 8/12).",
       ],
     },
     value: (ctx) => {
@@ -463,6 +478,176 @@ export const PROMOS: Promo[] = [
       const row = table[ctx.device.deviceId];
       if (!row) return null;
       return BIC36(row[planIndex(ctx.planTier)]);
+    },
+  },
+
+  {
+    id: "standalone-pixel-11-5mo",
+    title: "Standalone: Pixel 11 Series as low as $5/mo",
+    ost: "410070",
+    category: "new-line",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveFrom: "2026-08-12",
+    effectiveThrough: "2026-09-30",
+    source: "GTC slide 28 — Pixel 11 standalone 8/12–9/30",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: [
+        "pixel-11",
+        "pixel-11-pro",
+        "pixel-11-pro-xl",
+        "pixel-11-pro-fold",
+      ],
+      notes: [
+        "Buy select Google Pixel 11 Series smartphones and receive discounts based on unlimited plan — no trade-in required.",
+        "Discount applied via 36 month recurring BIC.",
+        "Not stackable with other standalone or trade offers.",
+        "Upgrades and Simplicity are not eligible.",
+        "Shares Consumer OST 410070 with standalone-pixel-0mo (Pixel 10, ended 8/11).",
+      ],
+    },
+    value: (ctx) => {
+      const table: Record<string, [number, number, number]> = {
+        "pixel-11": [719.99, 539.99, 359.99],
+        "pixel-11-pro": [739.99, 559.99, 379.99],
+        "pixel-11-pro-xl": [759.99, 579.99, 399.99],
+        "pixel-11-pro-fold": [819.99, 639.99, 459.99],
+      };
+      const row = table[ctx.device.deviceId];
+      if (!row) return null;
+      return BIC36(row[planIndex(ctx.planTier)]);
+    },
+  },
+
+  {
+    id: "pixel-11-simplicity-380",
+    title: "Standalone: up to $380 off Pixel 11 Pro & Pro XL on Simplicity",
+    ost: "410071",
+    category: "standalone",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveFrom: "2026-08-12",
+    effectiveThrough: "2026-09-30",
+    source: "GTC slide 30 — Pixel 11 Pro/XL Simplicity 8/12–9/30",
+    verified: true,
+    tags: ["no-trade", "standalone-device"],
+    exclusivityGroup: "smartphone",
+    conflictsWithTags: ["trade", "standalone-device"],
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade"],
+      planTiers: ["simplicity"],
+      deviceIds: ["pixel-11-pro", "pixel-11-pro-xl"],
+      notes: [
+        "$340 off Pixel 11 Pro; $380 off Pixel 11 Pro XL.",
+        "New lines, AAL, and upgrades are eligible.",
+        "Simplicity Plan required — myPlan is not eligible.",
+        "All Simplicity DPP terms are eligible.",
+        "Direct channels: instant discount at POS. Indirect: recurring BIC.",
+        "Not stackable with trade or other standalone smartphone offers.",
+      ],
+    },
+    value: (ctx) => {
+      const amounts: Record<string, number> = {
+        "pixel-11-pro": 340,
+        "pixel-11-pro-xl": 380,
+      };
+      const amount = amounts[ctx.device.deviceId];
+      return amount != null
+        ? { amountOff: amount, termMonths: 0, kind: "bic" }
+        : null;
+    },
+  },
+
+  {
+    id: "tiered-trade-pixel-11-900-upgrade",
+    title: "Tiered Trade: up to $900 off Pixel 11 Series (upgrades)",
+    ost: "410072",
+    category: "trade",
+    channels: ["coreblue", "omni"],
+    endingSoon: false,
+    effectiveFrom: "2026-08-12",
+    effectiveThrough: "2026-09-30",
+    source: "GTC slide 6 — Pixel 11 upgrade trade 8/12–9/30",
+    verified: true,
+    tags: ["trade"],
+    exclusivityGroup: "smartphone",
+    requires: {
+      txnTypes: ["upgrade"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: [
+        "pixel-11",
+        "pixel-11-pro",
+        "pixel-11-pro-xl",
+        "pixel-11-pro-fold",
+      ],
+      tradeRequired: true,
+      tradeTier: 2,
+      tier1List: "tiered-900-pixel11",
+      notes: [
+        "Upgrade and get up to $900 off Pixel 11 series with select trade-in.",
+        "2-tier trade: Tier 1 is N-3 / Pixel 8 series or newer. Tier 2 accepts any model.",
+        "Not stackable with standalone promotions.",
+        "myPlan required. DPP, DFO, and full retail.",
+        "Upgrade line must have been active for 60 days. Review OST for eligible trade devices.",
+      ],
+    },
+    value: (ctx, tier) => {
+      if (!tier) return null;
+      const welcome = ctx.planTier === "welcome";
+      if (tier === 1) return BIC36(welcome ? 360 : 900);
+      return BIC36(welcome ? 180 : 450);
+    },
+  },
+
+  {
+    id: "trade-pixel-11-1100-newline",
+    title: "Trade: up to $1,100 off Pixel 11 Series (new line)",
+    ost: "410073",
+    category: "trade",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveFrom: "2026-08-12",
+    effectiveThrough: "2026-09-02",
+    source: "GTC slide 10 — Pixel 11 new-line trade 8/12–9/2",
+    verified: true,
+    tags: ["trade", "gti"],
+    exclusivityGroup: "smartphone",
+    requires: {
+      txnTypes: ["new-account", "aal", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome"],
+      deviceIds: [
+        "pixel-11",
+        "pixel-11-pro",
+        "pixel-11-pro-xl",
+        "pixel-11-pro-fold",
+      ],
+      tradeRequired: true,
+      notes: [
+        "Up to $1,100 off with a trade-in from Apple, Samsung, Google, or Moto — any model, any condition.",
+        "New activation required on myPlan.",
+        "Ultimate $1,100 / Plus $900 / Welcome $600.",
+        "DPP, DFO, and full retail.",
+        "Not stackable with standalone promotions.",
+        "Other OEMs follow BAU trade matrix and condition — not any model/any condition. Review OST for Trade Matrix.",
+      ],
+    },
+    value: (ctx) => {
+      switch (ctx.planTier) {
+        case "ultimate":
+          return BIC36(1100);
+        case "plus":
+          return BIC36(900);
+        case "welcome":
+          return BIC36(600);
+        default:
+          return null;
+      }
     },
   },
 
@@ -1189,6 +1374,7 @@ export const PROMOS: Promo[] = [
         "Watch or tablet plan required, on a new connected line.",
         "A single smartphone can be the buy line for one watch and one tablet.",
         "Tablet and watch upgrades are not eligible, and CPO tablets/watches are not eligible.",
+        "Shares Consumer OST 409919 with bmsm-pixel-watch5-0mo (Pixel Watch 5 successor from 8/12).",
       ],
     },
     value: (ctx) => {
@@ -1231,6 +1417,7 @@ export const PROMOS: Promo[] = [
         "The connected device must match the phone's family — an Android phone earns the Android tablet and watch discount.",
         "Connected device must be activated within 30 days of the BYOD activation.",
         "Stacks with the BYOD BIC and the Unlimited BYOD plan, neither of which is loaded yet.",
+        "Shares Consumer OST 409333 with bringmsm-pixel-watch5-0mo (Pixel Watch 5 successor from 8/12).",
       ],
     },
     value: (ctx) => {
@@ -1248,6 +1435,75 @@ export const PROMOS: Promo[] = [
           return null;
       }
     },
+  },
+
+  {
+    id: "bmsm-pixel-watch5-0mo",
+    title: "BMSM: Pixel Watch 5 and select Android tablets as low as $0/mo",
+    ost: "409919",
+    category: "connected-device",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveFrom: "2026-08-12",
+    effectiveThrough: "2026-09-02",
+    source: "GTC slide 44 — BMSM Pixel Watch 5 / Android tablets 8/12–9/2",
+    verified: true,
+    tags: ["bmsm"],
+    conflictsWithTags: ["trade"],
+    requires: {
+      txnTypes: ["new-account", "aal", "upgrade", "pre-to-post"],
+      planTiers: ["ultimate", "plus", "welcome", "simplicity"],
+      deviceIds: [
+        "pixel-watch-5",
+        "galaxy-tab-s10-fe",
+        "galaxy-tab-s10-plus",
+        "galaxy-tab-a11-plus",
+      ],
+      basketDeviceTags: ["pixel", "moto"],
+      notes: [
+        "$500 off Pixel Watch 5 and up to $650 off select Samsung tablets with any 5G Google or Moto smartphone.",
+        "New connected line required for the watch/tablet. Smartphone can be new line, AAL, or upgrade.",
+        "No plan requirement for the phone or watch.",
+        "One buy smartphone qualifies for one watch and one tablet.",
+        "Eligible: Pixel Watch 5, Tab S10 FE, Tab A11+, Tab S10+.",
+        "Shares Consumer OST 409919 with bmsm-samsung-attach-0mo (ended 8/12).",
+      ],
+    },
+    value: pixelWatch5BmsmValue,
+  },
+
+  {
+    id: "bringmsm-pixel-watch5-0mo",
+    title: "BringMSM: Pixel Watch 5 and select Android tablets as low as $0/mo",
+    ost: "409333",
+    category: "connected-device",
+    channels: ["coreblue", "omni"],
+    endingSoon: true,
+    effectiveFrom: "2026-08-12",
+    effectiveThrough: "2026-09-02",
+    source: "GTC slide 44 — BringMSM Pixel Watch 5 / Android tablets 8/12–9/2",
+    verified: true,
+    tags: ["bmsm"],
+    conflictsWithTags: ["trade"],
+    requires: {
+      txnTypes: ["byod"],
+      planTiers: ["ultimate", "plus", "welcome", "simplicity"],
+      deviceIds: [
+        "pixel-watch-5",
+        "galaxy-tab-s10-fe",
+        "galaxy-tab-s10-plus",
+        "galaxy-tab-a11-plus",
+      ],
+      notes: [
+        "Bring your own smartphone to Verizon and save: $500 off Pixel Watch 5 and up to $650 off select Samsung tablets.",
+        "Connected device and BYO smartphone must be purchased on a new line of service.",
+        "No plan requirement for the phone or watch.",
+        "One BYO smartphone qualifies for one watch and one tablet.",
+        "Eligible: Pixel Watch 5, Tab S10 FE, Tab A11+, Tab S10+.",
+        "Shares Consumer OST 409333 with byod-attach-0mo (ended 8/12).",
+      ],
+    },
+    value: pixelWatch5BmsmValue,
   },
 
   {
